@@ -9,7 +9,7 @@ separate axes object).
 ## Canonical calls → native backends
 
 You call one high-level function. A `Renderer` per backend translates it into native
-matplotlib / seaborn / bokeh calls. An `Overrider` routes your keyword arguments to the
+matplotlib / bokeh calls. An `Overrider` routes your keyword arguments to the
 right native property. This is what lets the same call render three ways.
 
 ### Switching backends

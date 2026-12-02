@@ -1,7 +1,7 @@
 """Backend-agnostic categorical colors for ``group``/``hue`` series.
 
 Colors are hex strings, which every backend accepts, so one palette definition
-serves matplotlib, seaborn and bokeh. Built from matplotlib's qualitative
+serves matplotlib and bokeh. Built from matplotlib's qualitative
 colormaps (``tab10``/``tab20``) so it looks the same everywhere.
 """
 

@@ -218,7 +218,7 @@ class MatplotlibRenderer(Renderer):
                     ax.spines[s].set_edgecolor(asp.spine_color)
                 if asp.spine_offset:
                     ax.spines[s].set_position(("outward", asp.spine_offset))
-                if asp.spine_trim:  # clip spine to the outermost ticks in view (sns.despine trim)
+                if asp.spine_trim:  # clip spine to the outermost ticks in view
                     axis_obj, lims = (ax.yaxis, ax.get_ylim()) if s in ("left", "right") else (ax.xaxis, ax.get_xlim())
                     locs = [t for t in axis_obj.get_majorticklocs() if min(lims) <= t <= max(lims)]
                     if locs:

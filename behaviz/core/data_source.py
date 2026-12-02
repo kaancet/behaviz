@@ -42,7 +42,7 @@ def resolve(value: Any, data: Any) -> np.ndarray:
     data
         A dataframe-like object (pandas / polars / dict-of-arrays) or ``None``.
 
-    Rules (identical to seaborn): when ``data`` is given, a ``str`` ``value`` is
+    Rules: when ``data`` is given, a ``str`` ``value`` is
     a column name; otherwise every ``value`` is treated as raw data.
 
     A ragged sequence — a list of arrays with *different* lengths, e.g. the

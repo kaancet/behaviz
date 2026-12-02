@@ -51,7 +51,7 @@ def extract_xy(args: tuple, kwargs: dict) -> tuple[Any, Any]:
 
     Backends pass x/y either positionally (``_call(ax, "line", x, y)``) or as
     keywords (``_call(ax, "bar", x=x, top=y)``), so we check both and fall back
-    through the handful of native names used across matplotlib/seaborn/bokeh.
+    through the handful of native names used across matplotlib/bokeh.
     """
     x = args[0] if len(args) >= 1 else kwargs.get("x", kwargs.get("x0"))
     y = args[1] if len(args) >= 2 else kwargs.get("y", kwargs.get("top", kwargs.get("y0")))
@@ -73,7 +73,7 @@ class HoverEngine(ABC):
         Parameters
         ----------
         target
-            The axes (matplotlib/seaborn) or figure (bokeh) being drawn on.
+            The axes (matplotlib) or figure (bokeh) being drawn on.
         result
             Whatever the native plot call returned (artist, glyph renderer, …).
         x, y

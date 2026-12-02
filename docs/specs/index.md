@@ -75,11 +75,11 @@ want it, but nothing requires it.
 
 Every **discrete** `AxisSpec`/`FigureSpec` field — scale, lim, ticks, invert, grid
 colour/alpha, spines, spine width, fonts, background/text colour — takes effect on **all
-three backends**.
+two backends**.
 
 !!! warning "The one exception"
     The `FigureSpec.style` field's raw matplotlib **rcParams** (line widths, marker sizes,
-    fonts) apply fully on matplotlib/seaborn. bokeh has no rcParams model, so it honours
+    fonts) apply fully on matplotlib. bokeh has no rcParams model, so it honours
     **background and text colour only** from a style.
 
 ## Presets

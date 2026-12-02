@@ -120,7 +120,7 @@ def _half(xs: np.ndarray, centre: float, side: str) -> np.ndarray:
 
 
 def _fold_mpl(body, side: str) -> None:
-    """matplotlib / seaborn: clip the PolyCollection's path vertices."""
+    """matplotlib: clip the PolyCollection's path vertices."""
     path = body.get_paths()[0]
     vertices = path.vertices
     centre = float(np.mean(vertices[:, 0]))
@@ -140,6 +140,5 @@ def _fold_bokeh(body, side: str) -> None:
 
 _FOLDERS = {
     "matplotlib": _fold_mpl,
-    "seaborn": _fold_mpl,
     "bokeh": _fold_bokeh,
 }

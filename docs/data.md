@@ -25,7 +25,7 @@ fig, ax = bv.plot_line(x="time", y=np.random.rand(50), data=df, ax=ax, color="#2
 
 ![dataframe_example](res/dataframe.png)
 
-The rule is the same one seaborn uses: **when `data` is given, a string means "column
+The rule is: **when `data` is given, a string means "column
 name"; otherwise everything is treated as raw data.** Arrays without `data=` behave
 exactly as before.
 

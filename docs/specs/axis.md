@@ -22,7 +22,7 @@ bv.plot_line("t", "v", data=df, spec=spec)
 ![axisspec_plot](../res/axisspec1.png)
 
 !!! note "Cross-backend"
-    Every field below takes effect on matplotlib, seaborn **and** bokeh, except the two
+    Every field below takes effect on matplotlib **and** bokeh, except the two
     marked *matplotlib only* (`spine_offset`, `spine_trim`) — bokeh has no spine model —
     and `tick_sides`, which on bokeh can only toggle the primary side (bottom/left).
 
@@ -135,7 +135,7 @@ bv.plot_line("t", "v", ax=ax,data=df, spec=spec)
 spec = bv.PlotSpec(
     x=bv.AxisSpec(label="t",fontsize=16,lim=(0, 10)),
     y=bv.AxisSpec(spines=["left", "bottom"], spine_color="#EC2525",spine_offset=8, spine_trim=True),
-) # offset/trim: matplotlib/seaborn
+) # offset/trim: matplotlib
 
 bv.plot_line("t", "v", ax=ax,data=df, spec=spec)  
 ```
@@ -171,14 +171,6 @@ spec = bv.PlotSpec(
     fig, ax = bv.plot_line("t", "v", data=df, spec=spec)
     ```
     ![matplotlib output](../res/spec_matplotlib.png)
-
-=== "seaborn"
-
-    ```python
-    bv.set_renderer("seaborn")
-    fig, ax = bv.plot_line("t", "v", data=df, spec=spec)
-    ```
-    ![seaborn output](../res/spec_sns.png)
 
 === "bokeh"
 

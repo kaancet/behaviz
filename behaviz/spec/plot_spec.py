@@ -120,7 +120,7 @@ class PlotSpec:
         """Build a PlotSpec from a raw matplotlib rcParams dict.
 
         The full dict is still stored on ``FigureSpec.style`` (applied via
-        ``plt.style.use`` on matplotlib/seaborn), but the visual properties are
+        ``plt.style.use`` on matplotlib), but the visual properties are
         also mirrored onto first-class spec fields so the **bokeh** backend —
         which has no rcParams — renders the same preset. Grid is left off,
         matching these styles (they define grid appearance but never set

@@ -1,7 +1,7 @@
 # Multi-panel layout
 
 `bv.grid` builds a figure with several panels — on any backend. Everything on
-this page works identically on matplotlib, seaborn and bokeh unless the text
+this page works identically on matplotlib and bokeh unless the text
 says otherwise.
 
 |  | `bv.canvas` | `bv.grid` |
@@ -125,7 +125,7 @@ with bv.grid(2, 2,
 | `sharex`, `sharey` | link the panel axes |
 | `suptitle` | figure-level title |
 | `spec` | figure spec (size, dpi, style) for the figure as a whole |
-| `layout` | `"tight"` or `"constrained"` — matplotlib/seaborn only |
+| `layout` | `"tight"` or `"constrained"` — matplotlib only |
 | `save`, `show` | write and/or display the figure when the block exits |
 
 Ratio lengths are validated against the grid shape, so a wrong count fails
@@ -151,7 +151,7 @@ The same grid code runs everywhere — only `bv.set_renderer` changes. Spanning,
 ratios, spacing and sharing work on all three backends.
 
 ```python
-for backend in ["matplotlib", "seaborn", "bokeh"]:
+for backend in ["matplotlib", "bokeh"]:
     bv.set_renderer(backend)
     ext = "html" if backend == "bokeh" else "png"
     with bv.grid(mosaic="AAB\nCCB", save=f"grid_{backend}.{ext}") as axs:

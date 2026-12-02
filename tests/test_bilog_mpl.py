@@ -1,4 +1,4 @@
-"""matplotlib/seaborn "bilog" scale: registration, transform, ticks, labels, wiring."""
+"""matplotlib "bilog" scale: registration, transform, ticks, labels, wiring."""
 
 import warnings
 
@@ -10,7 +10,6 @@ import pytest
 import behaviz as bv
 from behaviz.backends.matplotlib.backend import MatplotlibRenderer
 from behaviz.backends.matplotlib.bilog_scale import BilogFormatter
-from behaviz.backends.seaborn.backend import SeabornRenderer
 from behaviz.core.scales import BILOG_C, bilog
 from behaviz.spec import AxisSpec, PlotSpec
 
@@ -53,7 +52,7 @@ class TestScale:
 
 
 class TestWiring:
-    @pytest.mark.parametrize("renderer", [MatplotlibRenderer, SeabornRenderer])
+    @pytest.mark.parametrize("renderer", [MatplotlibRenderer])
     def test_apply_axis_spec_passes_c(self, renderer):
         ax = _apply(renderer, bilog_c=0.5)
         assert ax.xaxis.get_scale() == "bilog" and ax.xaxis.get_transform().C == 0.5

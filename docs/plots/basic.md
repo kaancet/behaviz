@@ -8,7 +8,7 @@ import numpy as np
 import behaviz as bv
 import polars as pl
 
-bv.set_renderer("matplotlib") # can also be "seaborn" or "bokeh"
+bv.set_renderer("matplotlib") # can also be "bokeh"
 
 x = np.linspace(0, 2 * np.pi, 100)
 y = np.sin(x)
@@ -157,7 +157,7 @@ fig, ax = bv.plot_pie([30, 25, 15, 30], labels=["A", "B", "C", "D"], autopct="%.
 
 ![quickstart_example](../res/pie.png)
 
-(`autopct` is matplotlib/seaborn only; on bokeh the slice labels are drawn inside the wedges.)
+(`autopct` is matplotlib only; on bokeh the slice labels are drawn inside the wedges.)
 
 ## Hexbin
 

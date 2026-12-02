@@ -33,7 +33,6 @@ behaviz init
 Installing behaviz pulls in all three backends so you can switch freely:
 
 - `matplotlib`
-- `seaborn`
 - `bokeh`
 - `numpy`, `scipy`
 - optional but useful: `polars`
@@ -49,7 +48,7 @@ uv pip install selenium
 # plus a geckodriver/chromedriver on PATH
 ```
 
-matplotlib and seaborn export to all raster/vector formats with no extra setup.
+matplotlib export to all raster/vector formats with no extra setup.
 
 ## Verify
 

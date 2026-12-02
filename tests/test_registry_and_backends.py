@@ -34,7 +34,6 @@ from behaviz.core.registry_validation import (
 from behaviz.backends.renderer import Renderer
 from behaviz.backends.override import Overrider
 from behaviz.backends.matplotlib.overrider import MatplotlibOverrider
-from behaviz.backends.seaborn.overrider import SeabornOverrider
 from behaviz.backends.bokeh.overrider import BokehOverrider
 
 
@@ -42,8 +41,8 @@ from behaviz.backends.bokeh.overrider import BokehOverrider
 # Shared fixtures
 # ---------------------------------------------------------------------------
 
-ALL_BACKENDS = ["matplotlib", "seaborn", "bokeh"]
-MPL_BACKENDS = ["matplotlib", "seaborn"]  # both render onto mpl Axes
+ALL_BACKENDS = ["matplotlib", "bokeh"]
+MPL_BACKENDS = ["matplotlib"]
 
 
 @pytest.fixture(autouse=True)
@@ -93,7 +92,7 @@ def group_data():
 
 
 def _mpl_ax(ax):
-    """True when ax is a matplotlib Axes (covers both mpl and seaborn backends)."""
+    """True when ax is a matplotlib Axes"""
     return isinstance(ax, plt.Axes)
 
 
@@ -140,7 +139,6 @@ class TestRegistryCompleteness:
 
     def test_get_plot_returns_correct_native_method(self):
         assert get_plot("line", "matplotlib") == "plot"
-        assert get_plot("line", "seaborn") == "lineplot"
         assert get_plot("line", "bokeh") == "line"
         assert get_plot("scatter", "matplotlib") == "scatter"
         assert get_plot("bar", "bokeh") == "vbar"
@@ -165,7 +163,7 @@ class TestRegistryCompleteness:
         """Injecting an unimplemented plot type must produce errors for all three checks."""
         fake = PlotType(
             name="fake_plot",
-            backend_methods={"matplotlib": "imshow", "seaborn": "heatmap", "bokeh": "image"},
+            backend_methods={"matplotlib": "imshow", "bokeh": "image"},
         )
         ALL_PLOTS["fake_plot"] = fake
         try:
@@ -174,10 +172,8 @@ class TestRegistryCompleteness:
             msg = str(exc_info.value)
             assert "Renderer ABC is missing abstract method 'fake_plot'" in msg
             assert "MatplotlibRenderer is missing method 'fake_plot'" in msg
-            assert "SeabornRenderer is missing method 'fake_plot'" in msg
             assert "BokehRenderer is missing method 'fake_plot'" in msg
             assert "MatplotlibOverrider.VALID_CALL_KWARGS is missing entry for plot type 'fake_plot'" in msg
-            assert "SeabornOverrider.VALID_CALL_KWARGS is missing entry for plot type 'fake_plot'" in msg
             assert "BokehOverrider.VALID_CALL_KWARGS is missing entry for plot type 'fake_plot'" in msg
         finally:
             del ALL_PLOTS["fake_plot"]
@@ -186,14 +182,12 @@ class TestRegistryCompleteness:
         subs = _all_concrete_subclasses(Renderer)
         names = {cls.__name__ for cls in subs}
         assert "MatplotlibRenderer" in names
-        assert "SeabornRenderer" in names
         assert "BokehRenderer" in names
 
     def test_all_concrete_subclasses_finds_all_overriders(self):
         subs = _all_concrete_subclasses(Overrider)
         names = {cls.__name__ for cls in subs}
         assert "MatplotlibOverrider" in names
-        assert "SeabornOverrider" in names
         assert "BokehOverrider" in names
 
 
@@ -220,7 +214,7 @@ class TestBackendSwitching:
             renderer_manager._CURRENT_RENDERER = original
 
     def test_switch_between_backends_multiple_times(self):
-        sequence = ["bokeh", "matplotlib", "seaborn", "bokeh", "matplotlib"]
+        sequence = ["bokeh", "matplotlib", "bokeh", "matplotlib"]
         for backend in sequence:
             set_renderer(backend)
             assert get_renderer().name == backend
@@ -635,34 +629,6 @@ class TestKwargPassthrough:
         # facecolor is an RGBA array; check that blue channel dominates
         assert fc[0][2] > 0.5
 
-    # ── seaborn ───────────────────────────────────────────────────────────────
-
-    def test_seaborn_line_color(self, xy):
-        set_renderer("seaborn")
-        x, y = xy
-        _, ax = behaviz.plot_line(x, y, color="green")
-        assert ax.get_lines()[0].get_color() == "green"
-
-    def test_seaborn_line_linewidth(self, xy):
-        set_renderer("seaborn")
-        x, y = xy
-        _, ax = behaviz.plot_line(x, y, linewidth=2.5)
-        assert ax.get_lines()[0].get_linewidth() == pytest.approx(2.5)
-
-    def test_seaborn_line_label(self, xy):
-        set_renderer("seaborn")
-        x, y = xy
-        _, ax = behaviz.plot_line(x, y, label="sns label")
-        assert ax.get_lines()[0].get_label() == "sns label"
-
-    def test_seaborn_scatter_color(self, xy):
-        set_renderer("seaborn")
-        x, y = xy
-        _, ax = behaviz.plot_scatter(x, y, color="orange")
-        fc = ax.collections[0].get_facecolor()
-        # orange: R high, G mid, B low
-        assert fc[0][0] > fc[0][2]
-
     # ── bokeh ─────────────────────────────────────────────────────────────────
 
     def test_bokeh_line_color(self, xy):
@@ -759,7 +725,7 @@ class TestCanonicalTranslation:
 
 
 class TestOverriderRouting:
-    @pytest.mark.parametrize("overrider_cls", [MatplotlibOverrider, SeabornOverrider, BokehOverrider])
+    @pytest.mark.parametrize("overrider_cls", [MatplotlibOverrider, BokehOverrider])
     def test_valid_call_kwargs_covers_all_plot_types(self, overrider_cls):
         missing = set(ALL_PLOTS.keys()) - set(overrider_cls.VALID_CALL_KWARGS.keys())
         assert missing == set(), f"{overrider_cls.__name__}.VALID_CALL_KWARGS missing: {missing}"
@@ -786,14 +752,8 @@ class TestOverriderRouting:
         _, ax = behaviz.plot_line(x, y, zorder=5)
         assert len(ax.renderers) == 1
 
-    def test_seaborn_route_uses_canonical_keys(self):
-        """After the table-key fix, SNS overrider must key by canonical names."""
-        ovr = SeabornOverrider()
-        for name in ALL_PLOTS:
-            assert name in ovr.VALID_CALL_KWARGS, f"SeabornOverrider.VALID_CALL_KWARGS missing canonical key '{name}'"
-
     def test_canon_to_native_not_empty(self):
-        for cls in [MatplotlibOverrider, SeabornOverrider, BokehOverrider]:
+        for cls in [MatplotlibOverrider, BokehOverrider]:
             assert len(cls.CANON_TO_NATIVE) > 0, f"{cls.__name__}.CANON_TO_NATIVE is empty"
 
 
@@ -890,7 +850,7 @@ class TestSpecFieldParity:
             figure=FigureSpec(tight=True),
         )
 
-    @pytest.mark.parametrize("backend", ["matplotlib", "seaborn"])
+    @pytest.mark.parametrize("backend", ["matplotlib"])
     def test_mpl_fields(self, backend):
         set_renderer(backend)
         _, ax = behaviz.plot_line([0, 1, 2], [1, 2, 3], spec=self._spec())
@@ -933,7 +893,7 @@ class TestSpecFieldParity:
             figure=FigureSpec(face_color="#101010", axes_color="#202020"),
         )
 
-    @pytest.mark.parametrize("backend", ["matplotlib", "seaborn"])
+    @pytest.mark.parametrize("backend", ["matplotlib"])
     def test_mpl_theme_fields(self, backend):
         set_renderer(backend)
         _, ax = behaviz.plot_line([0, 1, 2], [1, 2, 3], spec=self._theme_spec())
@@ -961,7 +921,7 @@ class TestSpecFieldParity:
             figure=FigureSpec(font_family="monospace"),
         )
 
-    @pytest.mark.parametrize("backend", ["matplotlib", "seaborn"])
+    @pytest.mark.parametrize("backend", ["matplotlib"])
     def test_mpl_(self, backend):
         set_renderer(backend)
         _, ax = behaviz.plot_line([0, 1, 2], [1, 2, 3], label="a", spec=self.__spec())

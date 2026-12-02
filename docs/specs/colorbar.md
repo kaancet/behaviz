@@ -10,7 +10,7 @@ import numpy as np
 import behaviz as bv
 import matplotlib.pyplot as plt
 
-fig,axs = plt.subplots(1,3,figsize=(18,6,)) # for matplotlib and seaborn backends
+fig,axs = plt.subplots(1,3,figsize=(18,6,)) # for matplotlib backend
 
 data = np.random.default_rng(0).normal(size=(40, 60))
 fig, ax = bv.plot_image(data, cmap="magma")
@@ -35,7 +35,6 @@ bv.plot_image(matrix, ax=ax[2], cmap="magma",
 | `pad` | `None` | gap between axes and bar (`None` → sensible default) |
 | `fontsize` | `12` | label + tick-label font size |
 
-!!! note "matplotlib / seaborn"
-    Colorbars are a matplotlib construct; behaviz renders them on the matplotlib and
-    seaborn backends. The bokeh backend draws the image itself but does not yet attach a
-    behaviz colorbar.
+!!! note "matplotlib"
+    Colorbars are a matplotlib construct; behaviz renders them on the matplotlib backend.
+    The bokeh backend draws the image itself but does not yet attach a behaviz colorbar.

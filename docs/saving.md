@@ -8,7 +8,7 @@ Dispatches on the active backend and the file extension.
 
 ```python
 fig, ax = bv.plot_line(x, y)
-bv.save(fig, "out.png")        # mpl/seaborn: png/svg/pdf/...; bokeh: html/png/svg
+bv.save(fig, "out.png")        # mpl: png/svg/pdf/...; bokeh: html/png/svg
 ```
 
 Failures raise `BehavizSaveError` (a `ValueError`) with the format and what's missing (e.g.

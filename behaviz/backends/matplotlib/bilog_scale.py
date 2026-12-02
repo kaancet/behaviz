@@ -2,7 +2,7 @@
 
 Math lives in :mod:`behaviz.core.scales`; this file only adapts it to
 matplotlib's transform / locator / formatter API. Importing the module registers
-the scale, and ``MatplotlibRenderer`` (hence seaborn too) imports it.
+the scale, and ``MatplotlibRenderer`` imports it.
 """
 
 from __future__ import annotations

@@ -11,7 +11,7 @@ import behaviz as bv
 from behaviz import BehavizSaveError
 from behaviz.core.context import get_active_canvas
 
-ALL_BACKENDS = ["matplotlib", "seaborn", "bokeh"]
+ALL_BACKENDS = ["matplotlib", "bokeh"]
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ def reset_renderer():
 
 
 class TestSaveMatplotlib:
-    @pytest.mark.parametrize("backend", ["matplotlib", "seaborn"])
+    @pytest.mark.parametrize("backend", ["matplotlib"])
     @pytest.mark.parametrize("ext", [".png", ".pdf", ".svg"])
     def test_writes_supported_formats(self, backend, ext, xy, tmp_path):
         bv.set_renderer(backend)
@@ -42,7 +42,7 @@ class TestSaveMatplotlib:
         assert out.exists() and out.stat().st_size > 0
         assert returned == str(out)
 
-    @pytest.mark.parametrize("backend", ["matplotlib", "seaborn"])
+    @pytest.mark.parametrize("backend", ["matplotlib"])
     def test_html_rejected(self, backend, xy, tmp_path):
         bv.set_renderer(backend)
         fig, ax = bv.plot_line(*xy)

@@ -26,7 +26,7 @@ def save(fig: Any, path, **kwargs) -> str:
     """Save ``fig`` to ``path`` using the active backend.
 
     The format is taken from the file extension and validated against the
-    backend (e.g. ``.png``/``.pdf``/``.svg`` on matplotlib/seaborn, ``.html``
+    backend (e.g. ``.png``/``.pdf``/``.svg`` on matplotlib, ``.html``
     on bokeh). Unsupported combinations raise
     :class:`~behaviz.core.errors.BehavizSaveError`.
 
@@ -134,7 +134,7 @@ def grid(
         sharex, sharey: link panel axes.
         wspace, hspace: spacing between panels.
         suptitle: figure-level title.
-        layout: ``"tight"`` or ``"constrained"`` (matplotlib/seaborn only).
+        layout: ``"tight"`` or ``"constrained"`` (matplotlib only).
         save: optional path to write on exit. show: display on exit.
 
     Yields:
@@ -184,7 +184,7 @@ def grid(
 
 
 def inset(parent_ax: Any, bounds, spec: Optional[PlotSpec] = None) -> Any:
-    """Create an inset axes inside ``parent_ax`` (matplotlib/seaborn only).
+    """Create an inset axes inside ``parent_ax`` (matplotlib only).
 
     ``bounds`` is ``(x, y, width, height)`` in parent-axes fractions.
     Raises ``NotImplementedError`` on backends without an inset concept.
@@ -193,7 +193,7 @@ def inset(parent_ax: Any, bounds, spec: Optional[PlotSpec] = None) -> Any:
 
 
 def shared_colorbar(fig: Any, axes, mappable=None, **kwargs) -> Any:
-    """Draw one colorbar shared by several panels (matplotlib/seaborn only).
+    """Draw one colorbar shared by several panels (matplotlib only).
 
     ``axes`` is the panels the bar borrows space from; ``mappable`` is the
     artist defining the colour scale (e.g. the return of ``plot_image``).

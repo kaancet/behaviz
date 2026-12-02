@@ -68,21 +68,21 @@ class Renderer(ABC):
         """
         raise self._unsupported(
             "inset axes",
-            "Use the matplotlib or seaborn backend, or place the inset as a separate panel.",
+            "Use the matplotlib backend, or place the inset as a separate panel.",
         )
 
     def shared_colorbar(self, fig, axes, mappable=None, **kwargs):
         """Draw one colorbar shared by several panels."""
         raise self._unsupported(
             "shared colorbars",
-            "Use the matplotlib or seaborn backend, or add a per-panel colorbar.",
+            "Use the matplotlib backend, or add a per-panel colorbar.",
         )
 
     def set_layout_engine(self, fig, engine: str) -> None:
         """Apply an automatic layout engine ("tight" / "constrained")."""
         raise self._unsupported(
             f"the {engine!r} layout engine",
-            "Use the matplotlib or seaborn backend, or set spacing explicitly with wspace/hspace.",
+            "Use the matplotlib backend, or set spacing explicitly with wspace/hspace.",
         )
 
     @abstractmethod

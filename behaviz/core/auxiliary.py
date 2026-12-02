@@ -43,7 +43,7 @@ def plot_text(
         color: text color.
         **kwargs: extra styling forwarded to the backend.
         coords: "data" (default) or "axes" (0..1 fraction). ``coords="axes"`` is
-            matplotlib/seaborn only.
+            matplotlib only.
 
     Returns:
         (fig, ax): backend figure and axes handles.
@@ -58,9 +58,9 @@ def plot_text(
             raise data_error(
                 "plot_text",
                 "coords='axes' (axes-fraction) is not supported on the bokeh backend.",
-                hint="use coords='data', or switch to matplotlib/seaborn.",
+                hint="use coords='data', or switch to matplotlib.",
             )
-        extra["transform"] = ax.transAxes  # matplotlib/seaborn axes-fraction transform
+        extra["transform"] = ax.transAxes  # matplotlib axes-fraction transform
     elif coords != "data":
         raise data_error("plot_text", f"coords must be 'data' or 'axes', got {coords!r}.")
     r.text(ax=ax, x=x, y=y, s=s, fontsize=size, rotation=rotation, ha=ha, va=va, color=color, **extra, **kwargs)

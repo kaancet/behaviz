@@ -466,7 +466,7 @@ def plot_pie(
         labels: per-slice labels (length N).
         colors: per-slice colours (defaults to a categorical palette).
         autopct: percentage format string, e.g. ``"%.1f%%"``
-            (matplotlib/seaborn only).
+            (matplotlib only).
         data: optional dataframe-like the string channel is resolved against.
         ax: axes to plot on (created if None).
         spec: plot specification.

@@ -15,7 +15,7 @@ from behaviz import set_renderer, split_styles
 from behaviz.composite_plots.raincloudplot import plot_raincloud
 from behaviz.composite_plots.raincloudplot import fold_violins
 
-CLIP_BACKENDS = ["matplotlib", "seaborn", "bokeh"]  # backends that expose violin artists
+CLIP_BACKENDS = ["matplotlib", "bokeh"]  # backends that expose violin artists
 
 
 @pytest.fixture(autouse=True)
@@ -74,11 +74,7 @@ class TestFoldViolins:
 
     @pytest.mark.parametrize("backend", CLIP_BACKENDS)
     def test_bodies_centred_on_numeric_positions(self, backend, violin_data):
-        """Violins must sit at the real positions on every backend.
-
-        Guards the seaborn `native_scale=True` fix: without it seaborn would
-        place violins at ordinal 0,1,2 and misalign with the rainplot scatter.
-        """
+        """Violins must sit at the real positions on every backend."""
         set_renderer(backend)
         positions, ys = violin_data
         _, _, vp = bv.plot_violin(positions, ys)
@@ -88,7 +84,7 @@ class TestFoldViolins:
 
 # ── rainplot is backend-agnostic ─────────────────────────────────────────────
 class TestRainplotBackendAgnostic:
-    @pytest.mark.parametrize("backend", ["matplotlib", "seaborn", "bokeh"])
+    @pytest.mark.parametrize("backend", ["matplotlib", "bokeh"])
     def test_runs_on_every_backend(self, backend, violin_data):
         set_renderer(backend)
         positions, ys = violin_data

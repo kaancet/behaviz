@@ -2,7 +2,7 @@
 # behaviz
 
 behaviz is a modular scientific plotting library that renders the *same* high-level call
-on **matplotlib**, **seaborn**, or **bokeh** without changing your code. You describe
+on **matplotlib**, or **bokeh** without changing your code. You describe
 *what* a plot should look like with a declarative spec; behaviz translates it to whichever
 backend is active.
 

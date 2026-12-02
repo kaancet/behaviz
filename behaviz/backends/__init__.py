@@ -1,5 +1,4 @@
 import behaviz.backends.matplotlib
-import behaviz.backends.seaborn
 import behaviz.backends.bokeh  # noqa: F401
 
 # Validate that every registered plot type is fully implemented across all

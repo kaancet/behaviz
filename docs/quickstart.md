@@ -24,7 +24,7 @@ fig, ax = bv.plot_line(x, y)
 The *same call* renders on a different engine. Set it once, globally.
 
 ```python
-bv.set_renderer("bokeh")        # or "seaborn", "matplotlib"
+bv.set_renderer("bokeh")        # or "matplotlib"
 fig, ax = bv.plot_line(x, y)    # now an interactive bokeh figure
 ```
 <!-- embed a standalone bokeh HTML (carries its own BokehJS via CDN) -->
@@ -107,7 +107,7 @@ bv.plot_line("t", "signal", data=df, hue="condition")
 
 ```python
 fig, ax = bv.plot_line("t", "signal", data=df)
-bv.save(fig, "figure.png")        # mpl/seaborn: png/svg/pdf...; bokeh: html/png/svg
+bv.save(fig, "figure.png")        # mpl: png/svg/pdf...; bokeh: html/png/svg
 ```
 
 Or use the canvas context manager to group several draws onto one axes and save in one

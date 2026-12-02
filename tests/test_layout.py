@@ -2,6 +2,7 @@
 and the capabilities bokeh deliberately refuses."""
 
 import matplotlib
+
 matplotlib.use("Agg")  # must happen before any other mpl import
 
 import numpy as np
@@ -11,10 +12,10 @@ import behaviz as bv
 from behaviz import set_renderer
 from behaviz.core.layout import Placement, parse_mosaic, plain_grid, resolve, check_ratios
 from behaviz.backends.matplotlib.backend import MatplotlibRenderer
-from behaviz.backends.seaborn.backend import SeabornRenderer
 
-BACKENDS = ["matplotlib", "seaborn", "bokeh"]
-MPL_ONLY = ["matplotlib", "seaborn"]
+
+BACKENDS = ["matplotlib", "bokeh"]
+MPL_ONLY = ["matplotlib"]
 
 
 @pytest.fixture
@@ -105,8 +106,15 @@ class TestGridAllBackends:
         set_renderer(backend)
         x, y = xy
         with bv.grid(
-            2, 2, width_ratios=[2, 1], height_ratios=[1, 3],
-            sharex=True, sharey=True, wspace=5, hspace=5, suptitle="Fig 1",
+            2,
+            2,
+            width_ratios=[2, 1],
+            height_ratios=[1, 3],
+            sharex=True,
+            sharey=True,
+            wspace=5,
+            hspace=5,
+            suptitle="Fig 1",
         ) as axs:
             bv.plot_line(x, y, ax=axs[0, 0])
 
@@ -180,13 +188,7 @@ class TestBokehGridDetails:
         assert out.exists() and out.stat().st_size > 0
 
 
-# ── seaborn inherits rather than reimplements ────────────────────────────────
-def test_seaborn_inherits_matplotlib_layout():
-    for name in ("make_grid", "make_inset", "shared_colorbar", "set_layout_engine"):
-        assert getattr(SeabornRenderer, name) is getattr(MatplotlibRenderer, name)
-
-
-# ── optional capabilities: mpl/seaborn do them, bokeh refuses ────────────────
+# ── optional capabilities: mpl do them, bokeh refuses ────────────────
 @pytest.mark.parametrize("backend", MPL_ONLY)
 class TestOptionalCapabilitiesSupported:
     def test_layout_engine(self, backend, xy):

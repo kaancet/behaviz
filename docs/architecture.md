@@ -11,7 +11,7 @@ behaviz is layered so each piece stays small and testable.
   handles figure creation, `data=` resolution, channel validation, grouping, and spec
   application uniformly.
 - **`backends/`** — one `Renderer` per backend translating canonical calls to native
-  matplotlib / seaborn / bokeh, plus an `Overrider` (kwarg routing) and an opt-in
+  matplotlib / bokeh, plus an `Overrider` (kwarg routing) and an opt-in
   `HoverEngine`.
 - **The registry** — validates at import that every plot type is implemented across all
   backends, so gaps fail loudly during development.

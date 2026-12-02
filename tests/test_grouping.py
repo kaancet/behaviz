@@ -14,8 +14,8 @@ from behaviz.manipulations.dodger import dodge_offsets, get_dodge, CenteredDodge
 
 pd = pytest.importorskip("pandas")
 
-ALL_BACKENDS = ["matplotlib", "seaborn", "bokeh"]
-MPL_BACKENDS = ["matplotlib", "seaborn"]
+ALL_BACKENDS = ["matplotlib", "bokeh"]
+MPL_BACKENDS = ["matplotlib"]
 
 
 @pytest.fixture(autouse=True)
@@ -84,8 +84,8 @@ class TestHelpers:
         p0 = s.place(0, 2, x, np.array([3.0, 5.0]), total_width=0.8, state=state)
         p1 = s.place(1, 2, x, np.array([4.0, 1.0]), total_width=0.8, state=state)
         assert list(p0.bottom) == [0.0, 0.0]
-        assert list(p1.bottom) == [3.0, 5.0]      # sits on level 0
-        assert p1.width == 0.8                     # full width, shared x
+        assert list(p1.bottom) == [3.0, 5.0]  # sits on level 0
+        assert p1.width == 0.8  # full width, shared x
         assert list(p1.x) == [0.0, 1.0]
 
 
@@ -123,7 +123,9 @@ class TestHueOverlay:
 
     def test_palette_dict_controls_colors(self, tidy):
         bv.set_renderer("matplotlib")
-        fig, ax = bv.plot_line("t", "v", data=tidy, hue="cond", palette={"A": "#ff0000", "B": "#00ff00", "C": "#0000ff"})
+        fig, ax = bv.plot_line(
+            "t", "v", data=tidy, hue="cond", palette={"A": "#ff0000", "B": "#00ff00", "C": "#0000ff"}
+        )
         colors = {l.get_color() for l in ax.lines}
         assert {"#ff0000", "#00ff00", "#0000ff"} == colors
 
@@ -144,9 +146,9 @@ class TestGroupOverlay:
     def test_group_and_hue(self, tidy):
         bv.set_renderer("matplotlib")
         fig, ax = bv.plot_line("t", "v", data=tidy, group="subj", hue="cond")
-        assert len(ax.lines) == 6                      # 2 subjects x 3 conditions
-        assert len({l.get_color() for l in ax.lines}) == 3   # colored by hue only
-        assert _legend_n(ax) == 3                      # deduped to hue categories
+        assert len(ax.lines) == 6  # 2 subjects x 3 conditions
+        assert len({l.get_color() for l in ax.lines}) == 3  # colored by hue only
+        assert _legend_n(ax) == 3  # deduped to hue categories
 
 
 # =====================================================================
@@ -161,7 +163,7 @@ class TestDodge:
         fig, ax = bv.plot_bar("ci", "v", data=agg, hue="subj")
         assert len(ax.patches) == 6
         centers = sorted({round(p.get_x() + p.get_width() / 2, 3) for p in ax.patches})
-        assert len(centers) == 6                       # every bar at a distinct x
+        assert len(centers) == 6  # every bar at a distinct x
         assert all(abs(p.get_width() - 0.4) < 1e-9 for p in ax.patches)  # 0.8 / 2 levels
         assert _legend_n(ax) == 2
 
@@ -187,16 +189,20 @@ class TestDodge:
         # full width, shared x, level "b" stacked on "a"
         assert all(abs(p.get_width() - 0.8) < 1e-9 for p in ax.patches)
         assert len({round(p.get_x() + p.get_width() / 2, 6) for p in ax.patches}) == 2
-        at0 = sorted((round(p.get_y(), 3), round(p.get_y() + p.get_height(), 3))
-                     for p in ax.patches if abs(p.get_x() + p.get_width() / 2) < 0.01)
+        at0 = sorted(
+            (round(p.get_y(), 3), round(p.get_y() + p.get_height(), 3))
+            for p in ax.patches
+            if abs(p.get_x() + p.get_width() / 2) < 0.01
+        )
         assert at0 == [(0.0, 3.0), (3.0, 7.0)]
 
     def test_bar_stacked_bokeh(self):
         bv.set_renderer("bokeh")
         data = {"ci": [0, 1, 0, 1], "v": [3, 5, 4, 1], "year": ["a", "a", "b", "b"]}
         fig, ax = bv.plot_bar("ci", "v", data=data, hue="year", dodge="stacked")
-        tops = {round(t, 3) for r in ax.renderers if hasattr(r, "data_source")
-                for t in r.data_source.data.get("top", [])}
+        tops = {
+            round(t, 3) for r in ax.renderers if hasattr(r, "data_source") for t in r.data_source.data.get("top", [])
+        }
         assert 7.0 in tops  # 3 + 4 stacked at ci=0
 
     def test_stacked_default_is_centered(self, agg):

@@ -25,13 +25,13 @@ It aims to solve two problems:
    `plot_scatter` that still let you reach any underlying plot property through keyword
    overrides.
 
-The same code can render through **matplotlib**, **seaborn**, or **bokeh**, and you can switch
+The same code can render through **matplotlib** or **bokeh**, and you can switch
 backends with a single line.
 
 ### Highlights
 
 - **One simple call per plot:** `plot_line`, `plot_scatter`, `plot_bar`, `plot_step`, `plot_errorbar`, `plot_violin`, `plot_image`,`plot_fill_between`, `plot_pie`, `plot_hexbin`
-- **Three interchangeable backends:** `set_renderer("matplotlib" | "seaborn" | "bokeh")`
+- **Three interchangeable backends:** `set_renderer("matplotlib" | "bokeh")`
 - **Painless colorbars:** `plot_image(data, colorbar="label")` — auto-sized, no mappable juggling
 - **Plot from anything:** NumPy arrays, **pandas** / **polars** DataFrames, or plain dicts
 - **Opt-in hover-tooltips:** (`hover_annotate=True`)
@@ -114,7 +114,6 @@ bv.plot_line(x, np.cos(x), ax=ax, label="cos", color="#D57106")  # same axes
 
 ```python
 bv.set_renderer("matplotlib")   # default
-bv.set_renderer("seaborn")      # matplotlib + seaborn themes
 bv.set_renderer("bokeh")        # interactive HTML (great for dashboards)
 ```
 
@@ -147,10 +146,10 @@ behaviz is intentionally layered so each piece stays small and testable:
   richer ones are hand-written. A decorator (`plot_function`) handles figure creation,
   `data=` resolution, and spec application uniformly.
 - **`backends/`:** one `Renderer` per backend translating canonical calls into native
-  matplotlib / seaborn / bokeh, plus an `Overrider` that routes keyword arguments and an
+  matplotlib / bokeh, plus an `Overrider` that routes keyword arguments and an
   opt-in `HoverEngine`.
 - **A registry:** validates at import that every plot type is fully implemented across all
   backends so that the gaps fail loudly during development, not at call time.
 
-This is what lets the *same* call render on three backends and lets you reach any
+This is what lets the *same* call render on two backends and lets you reach any
 low-level property through a single high-level function.
