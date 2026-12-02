@@ -16,7 +16,7 @@ LOLLIPOP_SPEC = PlotSpec(
 
 @plot_function(
     default_spec=LOLLIPOP_SPEC,
-    channels=[Channel("x"), Channel("y", same_length_as="x")],
+    channels=[Channel("x", categorical=True), Channel("y", same_length_as="x")],
 )
 def plot_lollipop(
     x: ArrayLike,

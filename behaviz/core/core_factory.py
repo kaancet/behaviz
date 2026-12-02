@@ -34,7 +34,8 @@ _XY_DOC_TEMPLATE = """{summary}
 
 Args:
     x: x values, shape (N,). Array-like (list/tuple/ndarray/Series), or a
-        column name when ``data=`` is given.
+        column name when ``data=`` is given. Strings are categorical: one
+        position per unique label, shared by later calls on the same axes.
     y: y values, shape (N,). Same accepted types as ``x``.
     data: optional dataframe-like (pandas/polars/dict of arrays) that string
         channels are resolved against.
@@ -81,7 +82,7 @@ def _make_xy_plot(
 
     @plot_function(
         default_spec=DEFAULT_SPEC,
-        channels=[Channel("x"), Channel("y", same_length_as="x")],
+        channels=[Channel("x", categorical=True), Channel("y", same_length_as="x")],
         grouping="overlay",
     )
     def _plot(

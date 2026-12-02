@@ -7,7 +7,7 @@ from ..backends.renderer import BehavizAxes
 from ..spec.plot_spec import PlotSpec
 from .data_source import resolve
 from .channels import Channel, coerce_channel, check_lengths
-from .context import get_active_canvas, set_axes_spec
+from .context import get_active_canvas, set_axes_spec, get_axes_categories, set_axes_categories
 from .grouping import pop_grouping, needs_grouping, build_series
 from .errors import data_error, describe
 
@@ -72,10 +72,20 @@ def plot_function(
                     if not spec_provided:
                         spec = active.spec
 
+            categories = merged_categories(func_name, ax) if ax is not None else {}
+            n_before = {dim: len(labels) for dim, labels in categories.items()}
+
             if channels:
                 data = kwargs.pop("data", None)
                 gspec = pop_grouping(kwargs)
-                args, kwargs, spec = _apply_channels(func_name, channels, args, kwargs, data, spec)
+                args, kwargs, spec = _apply_channels(func_name, channels, args, kwargs, data, spec, categories)
+
+            # Both checks run before anything is drawn.
+            for dim, labels in categories.items():
+                check_categorical_scale(func_name, dim, getattr(spec, dim).scale)
+                n = n_before.get(dim, 0)
+                if ax is not None and len(labels) > n:
+                    _check_slots_free(func_name, ax, dim, n)
 
             standalone = ax is None
 
@@ -100,8 +110,7 @@ def plot_function(
             if needs_grouping(gspec):
                 for s in build_series(func_name, channels, args, kwargs, data, gspec, grouping):
                     fn(*s.args, ax=ax_, spec=spec, **s.kwargs)
-                get_renderer().apply_axis_spec(ax_, spec)
-                set_axes_spec(ax_, spec)
+                _finish(ax_, spec, categories)
                 return fig, ax_
 
             result = fn(*args, ax=ax_, spec=spec, **kwargs)
@@ -109,18 +118,74 @@ def plot_function(
             # Support (ax, extra) return values (e.g. violinplot)
             if isinstance(result, tuple):
                 returned_ax, extra = result[0], result[1:]
-                get_renderer().apply_axis_spec(returned_ax, spec)
-                set_axes_spec(returned_ax, spec)
+                _finish(returned_ax, spec, categories)
                 return (fig, returned_ax, *extra)
             else:
-                returned_ax = result
-                get_renderer().apply_axis_spec(returned_ax, spec)
-                set_axes_spec(returned_ax, spec)
+                _finish(result, spec, categories)
                 return fig, result
 
         return wrapper
 
     return decorator
+
+
+def merged_categories(func_name: str, ax) -> dict[str, list]:
+    """String labels already on ``ax``, including those of axes linked to it
+    (sharex/sharey/twin), which must all read the same label at the same position."""
+    merged: dict[str, list] = {}
+    for dim in ("x", "y"):
+        lists = [get_axes_categories(a).get(dim, []) for a in get_renderer().linked_axes(ax, dim)]
+        longest = max(lists, key=len, default=[])
+        if any(labels != longest[: len(labels)] for labels in lists):
+            raise data_error(
+                func_name,
+                f"linked axes have different {dim} labels at the same positions.",
+                details={"labels": lists},
+                hint="link the axes (sharex/sharey) before drawing on them.",
+            )
+        if longest:
+            merged[dim] = longest
+    return merged
+
+
+def check_categorical_scale(func_name: str, dim: str, scale: str) -> None:
+    """Categories sit at 0, 1, 2…: a non-linear scale hides or moves them."""
+    if scale != "linear":
+        raise data_error(
+            func_name,
+            f"the {dim} axis holds text categories, so its scale must be linear, not {scale!r}.",
+        )
+
+
+def _check_slots_free(func_name: str, ax, dim: str, n: int) -> None:
+    """New labels go to positions ``n`` onwards. Data already there (or any data,
+    on an axis with no labels yet) would be silently relabelled."""
+    for linked in get_renderer().linked_axes(ax, dim):
+        extent = get_renderer().position_extent(linked, dim)
+        # ponytail: bars wider than 1 spill past n - 0.5 and are refused too.
+        if extent is not None and (n == 0 or extent[1] > n - 0.5):
+            raise data_error(
+                func_name,
+                f"cannot add text labels: the {dim} axis already holds data where they would go.",
+                details={f"{dim} data range": extent},
+                hint="draw onto a separate axes, or pass numeric positions.",
+            )
+
+
+def _finish(ax, spec: PlotSpec, categories: dict) -> None:
+    """Everything after a successful draw. Labels are stored only here, so a failed
+    call leaves none behind."""
+    r = get_renderer()
+    r.apply_axis_spec(ax, spec)
+    set_axes_spec(ax, spec)
+    for dim in ("x", "y"):
+        linked = r.linked_axes(ax, dim)  # also lets bokeh register the figure
+        if dim not in categories:
+            continue
+        for a in linked:
+            set_axes_categories(a, {**get_axes_categories(a), dim: categories[dim]})
+            if a is not ax:
+                r.refresh_category_ticks(a, dim, categories[dim])
 
 
 def _is_str_seq(value) -> bool:
@@ -134,6 +199,14 @@ def _is_str_seq(value) -> bool:
         return False
 
 
+def _categorize(values, prior: list) -> tuple[list[int], list]:
+    """Map string labels to positions, one per unique label in first-seen order,
+    after any ``prior`` labels. Returns ``(positions, all_labels)``."""
+    index = {label: i for i, label in enumerate(prior)}
+    positions = [index.setdefault(v, len(index)) for v in values]
+    return positions, list(index)
+
+
 def _apply_channels(
     func_name: str,
     channels: Sequence[Channel],
@@ -141,11 +214,13 @@ def _apply_channels(
     kwargs: dict,
     data,
     spec: PlotSpec,
+    categories: dict,
 ) -> tuple[tuple, dict, PlotSpec]:
     """Bind, resolve, coerce and cross-check the declared data channels.
 
     Returns the rewritten args/kwargs plus a spec that may have had its x/y
-    axis labels auto-filled from originating column names.
+    axis labels auto-filled from originating column names. ``categories`` holds
+    the string labels already on the axes and is updated in place.
     """
     args = list(args)
     bound: dict = {}
@@ -185,16 +260,14 @@ def _apply_channels(
                 spec = replace(spec, **{ch.labels_to: replace(axis, ticks=labels)})
 
         # Categorical position axis: a sequence of strings becomes integer
-        # positions 0..n-1, and its string values become that axis's tick labels
-        # (unless the caller already set ticks).
+        # positions, one per unique label, and the labels become that axis's tick
+        # labels (unless the caller already set ticks).
         if ch.categorical and _is_str_seq(value):
-            labels = list(value)
-            value = list(range(len(labels)))
-            axis_name = _CHANNEL_AXIS.get(ch.name)
-            if axis_name is not None:
-                axis = getattr(spec, axis_name)
-                if axis.ticks is None:
-                    spec = replace(spec, **{axis_name: replace(axis, ticks=labels)})
+            axis_name = _CHANNEL_AXIS[ch.name]
+            value, categories[axis_name] = _categorize(value, categories.get(axis_name, []))
+            axis = getattr(spec, axis_name)
+            if axis.ticks is None:
+                spec = replace(spec, **{axis_name: replace(axis, ticks=categories[axis_name])})
 
         coerced = coerce_channel(func_name, ch, value)
         bound[ch.name] = coerced

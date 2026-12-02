@@ -6,6 +6,7 @@ from typing import Any, Optional
 from ..backends.renderer_manager import get_renderer
 from ..spec.plot_spec import PlotSpec
 from .context import get_active_canvas, get_axes_spec, set_active_canvas, set_axes_spec
+from .plot_setup import check_categorical_scale, merged_categories
 
 
 def _set_axis(dim: str, first, second, ax, fields: dict) -> None:
@@ -47,6 +48,12 @@ def _set_axis(dim: str, first, second, ax, fields: dict) -> None:
         fields["scale"] = scale
     # replace() re-runs AxisSpec validation: a bad scale or field name raises here.
     spec = replace(spec, **{dim: replace(getattr(spec, dim), **fields)})
+    for d, labels in merged_categories(f"set_{dim}axis", ax).items():
+        check_categorical_scale(f"set_{dim}axis", d, getattr(spec, d).scale)
+        # A linked axes may have added labels since this spec was stored.
+        ticks = getattr(spec, d).ticks
+        if ticks is not None and "ticks" not in fields and list(ticks) == labels[: len(ticks)]:
+            spec = replace(spec, **{d: replace(getattr(spec, d), ticks=labels)})
     get_renderer().apply_axis_spec(ax, spec)
     set_axes_spec(ax, spec)
     if on_canvas:  # later plot calls in the block inherit it

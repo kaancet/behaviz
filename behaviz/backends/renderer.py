@@ -85,6 +85,17 @@ class Renderer(ABC):
             "Use the matplotlib backend, or set spacing explicitly with wspace/hspace.",
         )
 
+    def linked_axes(self, ax, dim: str) -> list:
+        """Axes sharing ``ax``'s ``dim`` ("x"/"y") axis, ``ax`` included."""
+        return [ax]
+
+    @abstractmethod
+    def position_extent(self, ax, dim: str):
+        """``(min, max)`` of the data drawn along ``dim``, or ``None`` if there is none."""
+
+    def refresh_category_ticks(self, ax, dim: str, labels: list) -> None:
+        """Update a linked axes' category labels. No-op where linked axes share ticks."""
+
     @abstractmethod
     def get_xlims(self, ax):
         pass

@@ -23,7 +23,7 @@ PARALLEL_SPEC = PlotSpec(
 
 @plot_function(
     default_spec=PARALLEL_SPEC,
-    channels=[Channel("x"), Channel("ys", kind="vectors")],
+    channels=[Channel("x", categorical=True), Channel("ys", kind="vectors")],
 )
 def plot_parallel(
     x: ArrayLike,

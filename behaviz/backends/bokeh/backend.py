@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 from typing import Any
+from weakref import WeakKeyDictionary, WeakSet
 
 from bokeh.plotting import figure
 from bokeh.models import (
@@ -90,6 +91,48 @@ def _data_range(fig: Any, dim: str):
         return None
     pooled = np.concatenate(vals)
     return float(pooled.min()), float(pooled.max())
+
+
+# Figures seen per Range model. Linked figures share the Range object itself, and
+# bokeh offers no way to get from a range back to its figures.
+_RANGE_FIGS: WeakKeyDictionary = WeakKeyDictionary()
+
+# Glyph properties that place data along each axis.
+_POSITION_PROPS = {
+    "x": ("x", "xs", "x0", "x1", "x2", "left", "right"),
+    "y": ("y", "ys", "y0", "y1", "y2", "top", "bottom"),
+}
+
+
+def _glyph_positions(renderer, dim: str) -> list:
+    """Finite coordinates ``renderer`` occupies along ``dim``."""
+    glyph = getattr(renderer, "glyph", None)
+    if glyph is None or type(glyph).__name__ == "Text":
+        return []
+    if type(glyph).__name__ == "HexTile":  # axial q/r only: treat as occupying everything
+        return [np.array([np.inf])]
+    data = renderer.data_source.data
+
+    def values(prop):
+        v = getattr(glyph, prop, None)
+        if isinstance(v, dict):
+            v = v.get("field", v.get("value"))
+        else:
+            v = getattr(v, "field", getattr(v, "value", v))
+        if isinstance(v, str):
+            v = data.get(v)
+        if v is None:
+            return np.array([])
+        if prop in ("xs", "ys"):
+            v = np.concatenate([np.ravel(part) for part in v])
+        arr = np.atleast_1d(np.asarray(v, dtype=float))
+        return arr[np.isfinite(arr)]
+
+    found = [values(p) for p in _POSITION_PROPS[dim]]
+    size = "dw" if dim == "x" else "dh"
+    if getattr(glyph, size, None) is not None:  # image: far edge
+        found.append(values(dim) + values(size))
+    return [a for a in found if a.size]
 
 
 def _style_rc(style) -> dict:
@@ -191,6 +234,27 @@ class BokehRenderer(Renderer):
     def get_figure(self, ax: Any) -> Any:
         # ax IS the figure in bokeh
         return ax
+
+    def linked_axes(self, ax: Any, dim: str) -> list:
+        rng = getattr(ax, f"{dim}_range")
+        figs = _RANGE_FIGS.setdefault(rng, WeakSet())
+        figs.add(ax)
+        return [f for f in figs if getattr(f, f"{dim}_range") is rng]
+
+    def position_extent(self, ax: Any, dim: str):
+        found = [a for r in ax.renderers for a in _glyph_positions(r, dim)]
+        if not found:
+            return None
+        pooled = np.concatenate(found)
+        return float(pooled.min()), float(pooled.max())
+
+    def refresh_category_ticks(self, ax: Any, dim: str, labels: list) -> None:
+        axis = getattr(ax, f"{dim}axis")[0]
+        auto = dict(axis.major_label_overrides)
+        # only labels behaviz derived from the categories, never user tick text
+        if auto and auto.items() <= dict(enumerate(labels)).items():
+            axis.ticker = FixedTicker(ticks=list(range(len(labels))))
+            axis.major_label_overrides = dict(enumerate(labels))
 
     def make_grid(
         self,

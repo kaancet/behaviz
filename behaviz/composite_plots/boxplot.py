@@ -18,7 +18,7 @@ BOXPLOT_SPEC = PlotSpec(
 
 @plot_function(
     default_spec=BOXPLOT_SPEC,
-    channels=[Channel("x"), Channel("ys", kind="vectors", same_length_as="x")],
+    channels=[Channel("x", categorical=True), Channel("ys", kind="vectors", same_length_as="x")],
 )
 def plot_boxplot(
     x: ArrayLike,

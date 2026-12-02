@@ -1,3 +1,4 @@
+import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 from behaviz.backends.renderer import Renderer
@@ -112,6 +113,14 @@ class MatplotlibRenderer(Renderer):
 
     def show(self, fig) -> None:
         plt.show()
+
+    def linked_axes(self, ax, dim: str) -> list:
+        return list(getattr(ax, f"get_shared_{dim}_axes")().get_siblings(ax))
+
+    def position_extent(self, ax, dim: str):
+        # dataLim is untouched by axhline/axvline on the other axis, and by text.
+        lo, hi = getattr(ax.dataLim, f"interval{dim}")
+        return (float(lo), float(hi)) if np.isfinite([lo, hi]).all() else None
 
     def get_xlims(self, ax):
         return list(ax.get_xlim())

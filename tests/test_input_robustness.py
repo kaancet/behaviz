@@ -153,8 +153,8 @@ class TestRejections:
             bv.plot_line("t", "v")
 
     def test_non_numeric(self):
-        with _raises_naming("x", "numeric"):
-            bv.plot_line(["a", "b"], [1, 2])
+        with _raises_naming("y", "numeric"):
+            bv.plot_line([1, 2], ["a", "b"])
 
     def test_mixed_scalars_and_strings(self):
         with _raises_naming("x", "numeric"):

@@ -33,6 +33,21 @@ _ACTIVE_CANVAS: ContextVar[ActiveCanvas | None] = ContextVar("behaviz_active_can
 _AXES_SPECS: WeakKeyDictionary[Any, PlotSpec] = WeakKeyDictionary()
 
 
+# String categories already placed on each axes, {"x"/"y": labels in position order},
+# so overlaid calls map the same label to the same position. Kept apart from the spec's
+# ticks, which may be user-chosen display text.
+# ponytail: not reset by ax.cla(); clear it there if axes reuse ever matters.
+_AXES_CATEGORIES: WeakKeyDictionary[Any, dict[str, list]] = WeakKeyDictionary()
+
+
+def get_axes_categories(ax: Any) -> dict[str, list]:
+    return _AXES_CATEGORIES.get(ax, {})
+
+
+def set_axes_categories(ax: Any, categories: dict[str, list]) -> None:
+    _AXES_CATEGORIES[ax] = categories
+
+
 def get_axes_spec(ax: Any) -> PlotSpec | None:
     return _AXES_SPECS.get(ax)
 
