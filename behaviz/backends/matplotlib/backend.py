@@ -233,11 +233,14 @@ class MatplotlibRenderer(Renderer):
                     if locs:
                         ax.spines[s].set_bounds(min(locs), max(locs))
 
-        # Invert
-        if spec.x.invert:
-            ax.invert_xaxis()
-        if spec.y.invert:
-            ax.invert_yaxis()
+        # Invert (None: leave the axis as it is). This runs after every plot call, so set
+        # the direction outright (toggling flips back). "Normal" is ascending, except that
+        # imshow runs an axis backwards when the image extent does; a lim overrides that.
+        for dim, i, asp in (("x", 0, spec.x), ("y", 2, spec.y)):
+            if asp.invert is not None:
+                images = [] if asp.lim else [im for a in self.linked_axes(ax, dim) for im in a.images]
+                backwards = any(im.get_extent()[i] > im.get_extent()[i + 1] for im in images)
+                getattr(ax, f"{dim}axis").set_inverted(asp.invert != backwards)
 
         # Grid
         if spec.x.grid:

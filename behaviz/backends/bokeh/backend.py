@@ -511,18 +511,17 @@ class BokehRenderer(Renderer):
             fig.ygrid.minor_grid_line_color = spec.y.grid_color
             fig.ygrid.minor_grid_line_alpha = spec.y.grid_alpha
 
-        # Axis inversion — DataRange1d (auto) flips via .flipped; an explicit
-        # Range1d (lim) flips by swapping its bounds.
-        if spec.x.invert:
-            if spec.x.lim:
-                fig.x_range = Range1d(max(spec.x.lim), min(spec.x.lim))
+        # Axis inversion (None: leave as is). DataRange1d (auto) flips via .flipped; a
+        # Range1d (lim, decade snap) by ordering its bounds, which may be bilog-transformed.
+        for dim, asp in (("x", spec.x), ("y", spec.y)):
+            if asp.invert is None:
+                continue
+            rng = getattr(fig, f"{dim}_range")
+            if isinstance(rng, Range1d):
+                lo, hi = sorted((rng.start, rng.end))
+                rng.start, rng.end = (hi, lo) if asp.invert else (lo, hi)
             else:
-                fig.x_range.flipped = True
-        if spec.y.invert:
-            if spec.y.lim:
-                fig.y_range = Range1d(max(spec.y.lim), min(spec.y.lim))
-            else:
-                fig.y_range.flipped = True
+                rng.flipped = asp.invert
 
         # Spines → axis lines (+ outline box). Bokeh has no default top/right
         # axis, so the common ["bottom","left"] hides the box and keeps the two

@@ -59,6 +59,8 @@ def axisspec_from_dict(data: dict | None) -> AxisSpec:
     d = _filter_known(AxisSpec, dict(data))
     if d.get("lim") is not None:
         d["lim"] = tuple(d["lim"])
+    if d.get("invert") is False:  # older presets wrote false to mean "not set"
+        del d["invert"]
     return AxisSpec(**d)  # AxisSpec.__post_init__ validates/normalises `scale`
 
 

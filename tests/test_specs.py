@@ -19,7 +19,7 @@ class TestAxisSpec:
         assert ax.lim is None
         assert ax.grid is True
         assert ax.grid_minor is False
-        assert ax.invert is False
+        assert ax.invert is None
 
     def test_full_label_with_unit(self):
         ax = AxisSpec(label="Contrast", unit="%")

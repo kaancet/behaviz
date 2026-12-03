@@ -24,7 +24,7 @@ class AxisSpec:
     lim: Optional[tuple] = None  # (min, max) or None → auto
     ticks: Optional[list] = None  # explicit tick positions
     tick_fmt: Optional[str] = None  # e.g. "%.2f", "{x:.1e}"
-    invert: bool = False  # flip axis direction
+    invert: Optional[bool] = None  # True: inverted, False: normal, None: leave as is
     spines: list[Literal["bottom", "top", "left", "right"]] = field(
         default_factory=lambda: ["bottom", "top", "left", "right"]
     )

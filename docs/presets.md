@@ -16,7 +16,7 @@ An example:
     "lim": null,
     "ticks": null,
     "tick_fmt": null,
-    "invert": false,
+    "invert": null,
     "spines": [
       "bottom",
       "top",
@@ -34,7 +34,7 @@ An example:
     "lim": null,
     "ticks": null,
     "tick_fmt": null,
-    "invert": false,
+    "invert": null,
     "spines": [
       "bottom",
       "top",
@@ -59,6 +59,8 @@ An example:
 }
 
 ```
+
+`"invert": false` in a preset is read as not set (older versions wrote it that way); use `true` to invert.
 
 ## Built-ins
 

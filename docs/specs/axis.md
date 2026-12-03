@@ -38,7 +38,7 @@ bv.plot_line("t", "v", data=df, spec=spec)
 | `lim` | `None` | `(min, max)` or `None` → auto |
 | `ticks` | `None` | explicit tick positions (numbers, or strings → categorical labels) |
 | `tick_fmt` | `None` | printf format, e.g. `"%.2f"` |
-| `invert` | `False` | flip axis direction |
+| `invert` | `None` | `True`: inverted, `False`: normal direction, `None`: leave as is (a `lim` still sets the direction from its order). `True`/`False` override the order of a reversed `lim` |
 | `spines` | all four | which spines to draw |
 | `spine_width` | `2` | spine line width |
 | `spine_color` | `None` | spine colour (`None` → backend default) |
