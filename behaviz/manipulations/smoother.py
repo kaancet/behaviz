@@ -16,6 +16,15 @@ class _SmootherStrategy(ABC):
         pass
 
 
+def _convolve(values: np.ndarray, kernel: np.ndarray) -> np.ndarray:
+    """Centred convolution, same length as ``values``. Near the ends the kernel is
+    renormalised over the samples that exist, instead of padding with zeros."""
+    start = (len(kernel) - 1) // 2
+    keep = slice(start, start + len(values))
+    weight = np.convolve(np.ones(len(values)), kernel)[keep]
+    return np.convolve(values, kernel)[keep] / weight
+
+
 class BoxcarSmooth(_SmootherStrategy):
     def apply(self, x, y, *, axis="y", window=5, **_):
         kernel = np.ones(window) / window
@@ -35,9 +44,9 @@ class GaussianSmooth(_SmootherStrategy):
         kernel /= kernel.sum()
 
         if axis == "x":
-            x = np.convolve(x, kernel, mode="same")
+            x = _convolve(x, kernel)
         elif axis == "y":
-            y = np.convolve(y, kernel, mode="same")
+            y = _convolve(y, kernel)
         else:
             raise ValueError(f"Unknown coordinate axis {axis}")
         return x, y
