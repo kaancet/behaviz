@@ -73,8 +73,8 @@ def plot_hist1d(
     data_max = np.nanmax(values)
     bin_edges = np.arange(data_min, data_max + bin_width, bin_width)
     counts, bin_edges = np.histogram(values, bins=bin_edges)
-
-    _, ax = plot_bar(bin_edges[:-1], counts, width=bin_width, ax=ax, spec=spec, **style["bar"])
+    centers = (bin_edges[:-1] + bin_edges[1:]) / 2
+    _, ax = plot_bar(centers, counts, width=bin_width, ax=ax, spec=spec, **style["bar"])
 
     if density:
         dx = overrides.get("density_step", bin_width)
