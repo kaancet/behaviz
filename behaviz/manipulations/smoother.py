@@ -29,9 +29,9 @@ class BoxcarSmooth(_SmootherStrategy):
     def apply(self, x, y, *, axis="y", window=5, **_):
         kernel = np.ones(window) / window
         if axis == "x":
-            x = np.convolve(x, kernel, mode="same")
+            x = _convolve(x, kernel)
         elif axis == "y":
-            y = np.convolve(y, kernel, mode="same")
+            y = _convolve(y, kernel)
         else:
             raise ValueError(f"Unknown coordinate axis {axis}")
         return x, y
