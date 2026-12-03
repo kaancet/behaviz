@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 from typing import Literal
 from abc import ABC, abstractmethod
@@ -57,12 +59,21 @@ class BaselineNormaliser(_NormaliserStrategy):
         return x, y
 
 
+def _zscore(values: np.ndarray) -> np.ndarray:
+    # Compare min and max, not std == 0: rounding can give constant data a std of 1e-17.
+    lo, hi = np.nanmin(values), np.nanmax(values)
+    if lo == hi:
+        warnings.warn(f"zscore: data is constant ({lo}), left unnormalised.", stacklevel=2)
+        return values
+    return (values - np.nanmean(values)) / np.nanstd(values)
+
+
 class ZScoreNormaliser(_NormaliserStrategy):
     def apply(self, x, y, *, axis="y", **_):
         if axis == "x":
-            x = (x - np.nanmean(x)) / np.nanstd(x)
+            x = _zscore(x)
         elif axis == "y":
-            y = (y - np.nanmean(y)) / np.nanstd(y)
+            y = _zscore(y)
         else:
             raise ValueError(f"Unknown coordinate axis {axis}")
         return x, y
