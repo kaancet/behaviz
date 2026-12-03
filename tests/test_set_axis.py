@@ -78,3 +78,9 @@ def test_bokeh_switches_scale_after_creation(bokeh):
         assert type(fig.xaxis[0].ticker).__name__ == "LogTicker"
         bv.set_xaxis("linear")
         assert type(fig.x_scale).__name__ == "LinearScale"
+
+
+def test_call_without_spec_keeps_the_scale():
+    _, ax = bv.plot_line([1, 2], [20, 800], spec=bv.PlotSpec(y=bv.AxisSpec(scale="log")))
+    bv.plot_line([1, 2], [30, 40], ax=ax)
+    assert (ax.get_xscale(), ax.get_yscale()) == ("linear", "log")

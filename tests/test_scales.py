@@ -22,7 +22,8 @@ from behaviz.core.scales import (
     symlog_decade_ticks,
 )
 from behaviz.backends.matplotlib.backend import MatplotlibRenderer
-from behaviz.backends.bokeh.backend import BokehRenderer, _data_range
+from behaviz.backends.bokeh.backend import BokehRenderer
+from behaviz.spec.axis_spec import AxisSpec
 from behaviz.spec.plot_spec import PlotSpec
 
 
@@ -82,17 +83,26 @@ def _mpl_apply(scale, lim=None, ticks=None, data=(20, 80)):
     return ax
 
 
+def _in_view(ax, locs):
+    lo, hi = ax.get_xlim()
+    return [round(t) for t in locs if lo <= t <= hi]
+
+
 class TestMatplotlibWiring:
-    def test_log_inside_decade_snaps(self):
+    def test_log_explicit_lim_is_kept(self):
         ax = _mpl_apply("log", lim=(20, 80))
-        assert tuple(round(v) for v in ax.get_xlim()) == (10, 100)
-        assert [round(t) for t in ax.xaxis.get_majorticklocs()] == [10, 100]
-        assert [round(t) for t in ax.xaxis.get_minorticklocs()] == [20, 30, 40, 50, 60, 70, 80, 90]
+        assert ax.get_xlim() == (20, 80)
 
     def test_log_data_driven_snaps_without_lim(self):
         ax = _mpl_apply("log", data=(20, 80))
         assert tuple(round(v) for v in ax.get_xlim()) == (10, 100)
-        assert [round(t) for t in ax.xaxis.get_majorticklocs()] == [10, 100]
+        assert _in_view(ax, ax.xaxis.get_majorticklocs()) == [10, 100]
+        assert _in_view(ax, ax.xaxis.get_minorticklocs()) == [20, 30, 40, 50, 60, 70, 80, 90]
+
+    def test_snapped_axis_still_autoscales(self):
+        ax = _mpl_apply("log", data=(20, 80))
+        ax.plot([200, 800], [1, 1])
+        assert ax.get_xlim()[1] >= 800
 
     def test_explicit_ticks_suppress_snap(self):
         ax = _mpl_apply("log", lim=(20, 80), ticks=[30, 60])
@@ -106,12 +116,12 @@ class TestMatplotlibWiring:
         assert isinstance(ax.xaxis.get_major_locator(), mticker.LogLocator)
 
     def test_symlog_positive_snaps(self):
-        ax = _mpl_apply("symlog", lim=(20, 80))
-        assert [round(t) for t in ax.xaxis.get_majorticklocs()] == [10, 100]
+        ax = _mpl_apply("symlog", data=(20, 80))
+        assert _in_view(ax, ax.xaxis.get_majorticklocs()) == [10, 100]
 
     def test_symlog_negative_snaps(self):
-        ax = _mpl_apply("symlog", lim=(-80, -20))
-        assert [round(t) for t in ax.xaxis.get_majorticklocs()] == [-100, -10]
+        ax = _mpl_apply("symlog", data=(-80, -20))
+        assert _in_view(ax, ax.xaxis.get_majorticklocs()) == [-100, -10]
         assert [round(t) for t in ax.xaxis.get_minorticklocs()] == [-90, -80, -70, -60, -50, -40, -30, -20]
 
     def test_symlog_straddling_zero_untouched(self):
@@ -135,29 +145,24 @@ def _bokeh_apply(scale, lim=None, ticks=None, data=(20, 80)):
     return fig
 
 
-class TestDataRange:
-    def test_pools_glyph_columns(self):
-        fig, _ = BokehRenderer().make_figure(PlotSpec())
-        fig.line(x=[20, 50, 80], y=[1, 2, 3])
-        assert _data_range(fig, "x") == (20.0, 80.0)
-        assert _data_range(fig, "y") == (1.0, 3.0)
-
-    def test_empty_figure_returns_none(self):
-        fig, _ = BokehRenderer().make_figure(PlotSpec())
-        assert _data_range(fig, "x") is None
-
-
 class TestBokehWiring:
-    def test_log_explicit_lim_snaps(self):
+    def test_log_explicit_lim_is_kept(self):
         fig = _bokeh_apply("log", lim=(20, 80), data=None)
-        assert (fig.x_range.start, fig.x_range.end) == (10, 100)
-        assert fig.xaxis[0].ticker.ticks == [10, 100]
-        assert fig.xaxis[0].ticker.minor_ticks == [20, 30, 40, 50, 60, 70, 80, 90]
+        assert (fig.x_range.start, fig.x_range.end) == (20, 80)
+        assert type(fig.xaxis[0].ticker).__name__ == "LogTicker"
 
     def test_log_data_driven_snaps_without_lim(self):
         fig = _bokeh_apply("log", data=(20, 80))
         assert (fig.x_range.start, fig.x_range.end) == (10, 100)
         assert fig.xaxis[0].ticker.ticks == [10, 100]
+        assert fig.xaxis[0].ticker.minor_ticks == [20, 30, 40, 50, 60, 70, 80, 90]
+
+    def test_snap_released_by_later_data(self):
+        fig = _bokeh_apply("log", data=(20, 80))
+        fig.line(x=[200, 800], y=[1, 1])
+        BokehRenderer().apply_axis_spec(fig, PlotSpec(x=AxisSpec(scale="log")))
+        assert np.isnan(fig.x_range.start) and np.isnan(fig.x_range.end)  # auto again
+        assert type(fig.xaxis[0].ticker).__name__ == "LogTicker"
 
     def test_multi_decade_keeps_native_ticker(self):
         fig = _bokeh_apply("log", data=(1, 10, 1000))

@@ -72,6 +72,9 @@ def plot_function(
                     if not spec_provided:
                         spec = active.spec
 
+            if ax is not None and not spec_provided:
+                spec = _keep_scales(ax, spec)
+
             categories = merged_categories(func_name, ax) if ax is not None else {}
             n_before = {dim: len(labels) for dim, labels in categories.items()}
 
@@ -127,6 +130,16 @@ def plot_function(
         return wrapper
 
     return decorator
+
+
+def _keep_scales(ax, spec: PlotSpec) -> PlotSpec:
+    """A call without ``spec=`` must not reset a log (etc.) axis to the default's linear."""
+    for dim in ("x", "y"):
+        scale, bilog_c = get_renderer().current_scale(ax, dim)
+        # anything else is linear, or a matplotlib scale a spec cannot hold
+        if scale in ("log", "symlog", "logit", "bilog"):
+            spec = replace(spec, **{dim: replace(getattr(spec, dim), scale=scale, bilog_c=bilog_c)})
+    return spec
 
 
 def merged_categories(func_name: str, ax) -> dict[str, list]:

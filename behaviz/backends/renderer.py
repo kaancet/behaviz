@@ -90,6 +90,10 @@ class Renderer(ABC):
         return [ax]
 
     @abstractmethod
+    def current_scale(self, ax, dim: str):
+        """``(scale, bilog_c)`` the axes' ``dim`` axis has now."""
+
+    @abstractmethod
     def position_extent(self, ax, dim: str):
         """``(min, max)`` of the data drawn along ``dim``, or ``None`` if there is none."""
 

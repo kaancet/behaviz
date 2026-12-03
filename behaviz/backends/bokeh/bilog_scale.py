@@ -31,7 +31,7 @@ from bokeh.models import (
 
 from behaviz.core.scales import BILOG_C, bilog, bilog_label, bilog_ticks, hidden_labels
 
-_TAG = "behaviz-bilog"  # set on an axis we have decorated, so a switch back can undo it
+BILOG_TAG = "behaviz-bilog"  # set on an axis we have decorated, so a switch back can undo it
 _RAW = "__raw"
 _COORDS = {
     "x": ("x", "x0", "x1", "x2", "left", "right"),
@@ -108,8 +108,8 @@ def sync_bilog_data(fig, spec) -> None:
                 del ds.data[f + _RAW]
         _retarget_hover(fig, touched, to_raw=c is not None)
 
-        if c is None and _TAG in axis.tags:  # we decorated it earlier: undo
-            axis.tags = [t for t in axis.tags if t != _TAG]
+        if c is None and BILOG_TAG in axis.tags:  # we decorated it earlier: undo
+            axis.tags = [t for t in axis.tags if t != BILOG_TAG]
             axis.major_label_overrides = {}
             log = asp.scale == "log"
             axis.ticker = LogTicker() if log else BasicTicker()
@@ -155,8 +155,8 @@ def apply_bilog_axes(fig, spec) -> None:
         if asp.scale != "bilog":
             continue
         c = _c(asp)
-        if _TAG not in axis.tags:
-            axis.tags = [*axis.tags, _TAG]
+        if BILOG_TAG not in axis.tags:
+            axis.tags = [*axis.tags, BILOG_TAG]
         if asp.lim:
             setattr(fig, f"{dim}_range", Range1d(*(float(bilog(v, c)) for v in asp.lim)))
         lim = asp.lim or _raw_range(fig, dim)

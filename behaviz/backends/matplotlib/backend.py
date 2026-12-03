@@ -117,6 +117,11 @@ class MatplotlibRenderer(Renderer):
     def linked_axes(self, ax, dim: str) -> list:
         return list(getattr(ax, f"get_shared_{dim}_axes")().get_siblings(ax))
 
+    def current_scale(self, ax, dim: str):
+        axis = getattr(ax, f"{dim}axis")
+        name = axis.get_scale()
+        return name, getattr(axis._scale, "C", None) if name == "bilog" else None
+
     def position_extent(self, ax, dim: str):
         # dataLim is untouched by axhline/axvline on the other axis, and by text.
         lo, hi = getattr(ax.dataLim, f"interval{dim}")
@@ -181,19 +186,22 @@ class MatplotlibRenderer(Renderer):
         if spec.y.lim:
             ax.set_ylim(*spec.y.lim)
 
-        # Log axis whose limits sit inside one decade: snap to decades so ticks show
+        # Log axis autoscaled inside one decade: snap to decades so ticks show.
+        # Autoscaling off means somebody chose the limits (spec.lim, set_xlim): keep them.
         _decade_fn = {"log": log_decade_ticks, "symlog": symlog_decade_ticks}
-        for asp, get_lim, set_lim, mpl_axis in (
-            (spec.x, ax.get_xlim, ax.set_xlim, ax.xaxis),
-            (spec.y, ax.get_ylim, ax.set_ylim, ax.yaxis),
+        for asp, auto, get_lim, set_lim, mpl_axis in (
+            (spec.x, ax.get_autoscalex_on(), ax.get_xlim, ax.set_xlim, ax.xaxis),
+            (spec.y, ax.get_autoscaley_on(), ax.get_ylim, ax.set_ylim, ax.yaxis),
         ):
-            if asp.ticks is None and asp.scale in _decade_fn:
-                snap = _decade_fn[asp.scale](*get_lim())
+            if auto and asp.ticks is None and asp.scale in _decade_fn:
+                lo, hi = get_lim()
+                snap = _decade_fn[asp.scale](*sorted((lo, hi)))
                 if snap:
-                    new_lo, new_hi, majors, minors = snap
-                    set_lim(new_lo, new_hi)
-                    mpl_axis.set_major_locator(ticker.FixedLocator(majors))
-                    mpl_axis.set_minor_locator(ticker.FixedLocator(minors))
+                    new_lo, new_hi, _, minors = snap
+                    # auto=None keeps autoscaling on, so later data still widens the view
+                    set_lim(*((new_hi, new_lo) if lo > hi else (new_lo, new_hi)), auto=None)
+                    if asp.scale == "symlog":  # its default locator draws no minor ticks
+                        mpl_axis.set_minor_locator(ticker.FixedLocator(minors))
 
         # Ticks
         if spec.x.ticks is not None:

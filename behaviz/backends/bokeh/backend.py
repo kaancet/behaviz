@@ -15,6 +15,7 @@ from bokeh.models import (
     LogTickFormatter,
     BasicTickFormatter,
     Range1d,
+    DataRange1d,
     FixedTicker,
     NumeralTickFormatter,
     PrintfTickFormatter,
@@ -31,7 +32,11 @@ from behaviz.spec.plot_spec import PlotSpec
 from behaviz.spec.figure_spec import LegendPosition
 from behaviz.core.plot_registry import get_plot
 from behaviz.core.scales import log_decade_ticks
-from behaviz.backends.bokeh.bilog_scale import sync_bilog_data, apply_bilog_axes
+from behaviz.core.context import get_axes_spec
+from behaviz.backends.bokeh.bilog_scale import sync_bilog_data, apply_bilog_axes, BILOG_TAG
+
+# Names the auto range and tickers set by the decade snap, so a later call can undo it.
+_LOG_SNAP = "behaviz-log-snap"
 
 
 def _scale_type(scale: str) -> str:
@@ -62,35 +67,6 @@ def _iter_figures(obj: Any):
         # GridPlot children are (figure, row, col, rowspan, colspan) tuples;
         # column/row children are plain models.
         yield from _iter_figures(child[0] if isinstance(child, tuple) else child)
-
-
-def _data_range(fig: Any, dim: str):
-    """Numeric (min, max) of every glyph's ``dim`` ('x'/'y') data, or None.
-
-    Bokeh's default ``DataRange1d`` is computed browser-side, so its start/end
-    aren't numeric here — we pool the renderers' own column data instead to feed
-    the decade snap. Renderers without a plain x/y field (e.g. quads) are skipped.
-    """
-    vals = []
-    for r in fig.renderers:
-        ds = getattr(r, "data_source", None)
-        glyph = getattr(r, "glyph", None)
-        if ds is None or glyph is None:
-            continue
-        field = getattr(glyph, dim, None)
-        if isinstance(field, dict):  # bokeh dataspec {"field": name}
-            field = field.get("field")
-        col = ds.data.get(field) if isinstance(field, str) else None
-        if col is None:
-            continue
-        arr = np.asarray(col, dtype=float)
-        arr = arr[np.isfinite(arr)]
-        if arr.size:
-            vals.append(arr)
-    if not vals:
-        return None
-    pooled = np.concatenate(vals)
-    return float(pooled.min()), float(pooled.max())
 
 
 # Figures seen per Range model. Linked figures share the Range object itself, and
@@ -240,6 +216,51 @@ class BokehRenderer(Renderer):
         figs = _RANGE_FIGS.setdefault(rng, WeakSet())
         figs.add(ax)
         return [f for f in figs if getattr(f, f"{dim}_range") is rng]
+
+    def current_scale(self, ax: Any, dim: str):
+        if isinstance(getattr(ax, f"{dim}_scale"), LogScale):
+            return "log", None
+        if BILOG_TAG in getattr(ax, f"{dim}axis")[0].tags:  # linear scale, transformed data
+            spec = get_axes_spec(ax)
+            return "bilog", spec and getattr(spec, dim).bilog_c
+        return "linear", None
+
+    def _release_log_snap(self, fig: Any, dim: str) -> None:
+        """Back to auto range and ticks, so the snap is decided again from all the data."""
+        rng = getattr(fig, f"{dim}_range")
+        # edited since the snap: it is the user's now
+        if rng.name != _LOG_SNAP or {rng.start, rng.end} != set(rng.tags):
+            return
+        rng.name, rng.flipped = "", rng.start > rng.end
+        rng.start = rng.end = float("nan")  # bokeh's "unset"
+        for f in self.linked_axes(fig, dim):
+            axis = getattr(f, f"{dim}axis")[0]
+            if axis.ticker.name == _LOG_SNAP:
+                log = isinstance(getattr(f, f"{dim}_scale"), LogScale)
+                axis.ticker = LogTicker(num_minor_ticks=10) if log else BasicTicker()
+
+    def _snap_log_range(self, fig: Any, dim: str) -> None:
+        """Log axis auto-ranged inside one decade: snap to decades so ticks show."""
+        rng = getattr(fig, f"{dim}_range")
+        # nan != nan: only a range nobody set (not spec.lim, not the user) is ours to snap
+        if not isinstance(rng, DataRange1d) or rng.start == rng.start or rng.end == rng.end:
+            return
+        figs = self.linked_axes(fig, dim)
+        # Glyphs sized in data units reach past their positions: leave those to bokeh.
+        sizes = ("width", "dw", "radius") if dim == "x" else ("height", "dh", "radius")
+        if any(hasattr(getattr(r, "glyph", None), size) for f in figs for r in f.renderers for size in sizes):
+            return
+        found = [extent for f in figs if (extent := self.position_extent(f, dim))]
+        snap = log_decade_ticks(min(lo for lo, _ in found), max(hi for _, hi in found)) if found else None
+        if not snap:
+            return
+        lo, hi, majors, minors = snap
+        rng.name, rng.tags = _LOG_SNAP, [lo, hi]
+        rng.start, rng.end = (hi, lo) if rng.flipped else (lo, hi)
+        for f in figs:
+            axis = getattr(f, f"{dim}axis")[0]
+            if isinstance(axis.ticker, LogTicker):  # not user ticks
+                axis.ticker = FixedTicker(ticks=majors, minor_ticks=minors, name=_LOG_SNAP)
 
     def position_extent(self, ax: Any, dim: str):
         found = [a for r in ax.renderers for a in _glyph_positions(r, dim)]
@@ -443,6 +464,10 @@ class BokehRenderer(Renderer):
                 axis.ticker = LogTicker() if want_log else BasicTicker()
                 axis.formatter = LogTickFormatter() if want_log else BasicTickFormatter()
 
+        # Undo an earlier decade snap; it is redone below if it still applies
+        self._release_log_snap(fig, "x")
+        self._release_log_snap(fig, "y")
+
         # bilog: glyph data = bilog(raw) (or raw again when the scale changed back)
         sync_bilog_data(fig, spec)
 
@@ -452,18 +477,9 @@ class BokehRenderer(Renderer):
         if spec.y.lim:
             fig.y_range = Range1d(*spec.y.lim)
 
-        # Log axis whose limits sit inside one decade: snap to decades so ticks show.
-        for asp, dim, ax_obj, set_range in (
-            (spec.x, "x", fig.xaxis, lambda r: setattr(fig, "x_range", r)),
-            (spec.y, "y", fig.yaxis, lambda r: setattr(fig, "y_range", r)),
-        ):
+        for asp, dim in ((spec.x, "x"), (spec.y, "y")):
             if asp.scale == "log" and asp.ticks is None:
-                lim = asp.lim or _data_range(fig, dim)
-                snap = log_decade_ticks(*lim) if lim else None
-                if snap:
-                    new_lo, new_hi, majors, minors = snap
-                    set_range(Range1d(new_lo, new_hi))
-                    ax_obj.ticker = FixedTicker(ticks=majors, minor_ticks=minors)
+                self._snap_log_range(fig, dim)
 
         # Ticks
         if spec.x.ticks is not None:
@@ -511,13 +527,13 @@ class BokehRenderer(Renderer):
             fig.ygrid.minor_grid_line_color = spec.y.grid_color
             fig.ygrid.minor_grid_line_alpha = spec.y.grid_alpha
 
-        # Axis inversion (None: leave as is). DataRange1d (auto) flips via .flipped; a
-        # Range1d (lim, decade snap) by ordering its bounds, which may be bilog-transformed.
+        # Axis inversion (None: leave as is). DataRange1d (auto) flips via .flipped; set
+        # bounds (lim, decade snap) by their order, and they may be bilog-transformed.
         for dim, asp in (("x", spec.x), ("y", spec.y)):
             if asp.invert is None:
                 continue
             rng = getattr(fig, f"{dim}_range")
-            if isinstance(rng, Range1d):
+            if isinstance(rng, Range1d) or rng.name == _LOG_SNAP:
                 lo, hi = sorted((rng.start, rng.end))
                 rng.start, rng.end = (hi, lo) if asp.invert else (lo, hi)
             else:

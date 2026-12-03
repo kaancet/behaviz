@@ -28,8 +28,8 @@ def log_decade_ticks(lo: float, hi: float, base: int = 10):
     single decade (the empty-axis case), else ``None`` — leave the backend's
     own locator alone when it already has a decade boundary to anchor to.
     """
-    if not (lo > 0 and hi > 0) or hi <= lo:
-        return None  # non-positive or degenerate — not our case
+    if not 0 < lo < hi < math.inf:
+        return None  # non-positive, degenerate or unbounded — not our case
     lo_e = math.floor(math.log(lo, base))
     hi_e = math.floor(math.log(hi, base))
     if lo_e != hi_e:
