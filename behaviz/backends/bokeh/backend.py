@@ -908,15 +908,36 @@ class BokehRenderer(Renderer):
         return renderers
 
     def hexbin(self, ax, x, y, gridsize=30, cmap="viridis", **kwargs):
-        """2-D histogram via Bokeh's hexbin (HexTile glyph), colour-mapped by count."""
-        x = np.asarray(x, dtype=float)
-        y = np.asarray(y, dtype=float)
-        span = (x.max() - x.min()) if x.size > 1 else 1.0
-        size = span / gridsize if gridsize else span
-        ax.match_aspect = True
-        result = ax.hexbin(x, y, size=size, palette=self._mpl_cmap_to_palette(cmap))
-        # bokeh's hexbin returns either a GlyphRenderer or (renderer, bins)
-        return result[0] if isinstance(result, tuple) else result
+        """2-D histogram as HexTiles, colour-mapped by count. matplotlib does the
+        binning, so both backends draw the same hexagons and counts. (Bokeh's own
+        hexbin has one size for both axes, which only works if they share a scale.)
+        """
+        from bokeh.models import ColumnDataSource
+        from bokeh.transform import linear_cmap
+        from matplotlib.figure import Figure
+
+        # binning only: this Figure is never shown or registered with pyplot
+        binned = Figure().subplots().hexbin(x, y, gridsize=gridsize)
+        cx, cy = binned.get_offsets().T
+        counts = np.asarray(binned.get_array())
+        width, height = np.ptp(binned.get_paths()[0].vertices, axis=0)
+
+        # bokeh centres a tile at x = size*sqrt(3)*(q + r/2)/aspect_scale, y = -1.5*size*r
+        size = height / 2
+        r = -cy / (1.5 * size)
+        q = cx / width - r / 2
+
+        low, high = counts.min(), counts.max()
+        mapper = linear_cmap("c", self._mpl_cmap_to_palette(cmap), low, high if high > low else low + 1)
+        return ax.hex_tile(
+            "q",
+            "r",
+            size=size,
+            aspect_scale=np.sqrt(3) * size / width,
+            source=ColumnDataSource(dict(q=q, r=r, c=counts)),
+            fill_color=mapper,
+            line_color=None,
+        )
 
     def sankey(self, ax, layout, **kwargs):
         self._draw_flows(ax, layout, **kwargs)
