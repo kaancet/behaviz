@@ -183,6 +183,16 @@ def grid(
         r.show(fig)
 
 
+def twinx(ax: Any) -> Any:
+    """New y axis on the right of ``ax``, sharing its x. Pass the result as ``ax=``."""
+    return get_renderer().twin(ax, "y")
+
+
+def twiny(ax: Any) -> Any:
+    """New x axis on top of ``ax``, sharing its y. Pass the result as ``ax=``."""
+    return get_renderer().twin(ax, "x")
+
+
 def inset(parent_ax: Any, bounds, spec: Optional[PlotSpec] = None) -> Any:
     """Create an inset axes inside ``parent_ax`` (matplotlib only).
 

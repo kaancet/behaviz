@@ -29,7 +29,7 @@ from behaviz.core.flows import plot_sankey, plot_alluvial
 from behaviz.core.errors import BehavizDataError, BehavizSaveError
 
 # Unified figure output (save + canvas/grid context managers)
-from behaviz.io import save, canvas, grid, inset, shared_colorbar
+from behaviz.io import save, canvas, grid, inset, shared_colorbar, twinx, twiny
 
 # Axis changes by name: bv.set_xaxis("log")
 from behaviz.core.axis import set_xaxis, set_yaxis
@@ -108,6 +108,8 @@ __all__ = [
     "canvas",
     "grid",
     "inset",
+    "twinx",
+    "twiny",
     "shared_colorbar",
     "set_xaxis",
     "set_yaxis",

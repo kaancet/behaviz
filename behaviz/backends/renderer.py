@@ -85,6 +85,10 @@ class Renderer(ABC):
             "Use the matplotlib backend, or set spacing explicitly with wspace/hspace.",
         )
 
+    @abstractmethod
+    def twin(self, ax, dim: str):
+        """Second ``dim`` ("x"/"y") axis over ``ax``, sharing the other one."""
+
     def linked_axes(self, ax, dim: str) -> list:
         """Axes sharing ``ax``'s ``dim`` ("x"/"y") axis, ``ax`` included."""
         return [ax]

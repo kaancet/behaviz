@@ -117,6 +117,9 @@ class MatplotlibRenderer(Renderer):
     def linked_axes(self, ax, dim: str) -> list:
         return list(getattr(ax, f"get_shared_{dim}_axes")().get_siblings(ax))
 
+    def twin(self, ax, dim: str):
+        return ax.twinx() if dim == "y" else ax.twiny()
+
     def current_scale(self, ax, dim: str):
         axis = getattr(ax, f"{dim}axis")
         name = axis.get_scale()

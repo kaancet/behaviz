@@ -6,6 +6,7 @@ from weakref import WeakKeyDictionary, WeakSet
 
 from bokeh.plotting import figure
 from bokeh.models import (
+    GlyphRenderer,
     LogAxis,
     LinearAxis,
     LogScale,
@@ -134,6 +135,49 @@ def _style_colors(style) -> tuple:
     return bg, fg
 
 
+class BokehTwin:
+    """A figure seen through a second axis: glyphs drawn on it use that axis' range."""
+
+    def __init__(self, fig, dim: str):
+        self.fig, self.dim = fig, dim
+        self.range_name = f"twin{len(getattr(fig, f'extra_{dim}_ranges'))}"
+        rng = DataRange1d()
+        # without its own scale, the new range would follow a log main axis
+        for kind, model in (("ranges", rng), ("scales", LinearScale())):
+            prop = f"extra_{dim}_{kind}"
+            setattr(fig, prop, {**getattr(fig, prop), self.range_name: model})
+        setattr(self, f"{dim}_range", rng)
+        setattr(self, f"{dim}_scale", LinearScale())
+        self.axis = LinearAxis(**{f"{dim}_range_name": self.range_name})
+        fig.add_layout(self.axis, "right" if dim == "y" else "above")
+
+    @property
+    def renderers(self) -> list:
+        return list(getattr(self, f"{self.dim}_range").renderers)
+
+    def __getattr__(self, attr):  # everything else is the figure's
+        value = getattr(self.fig, attr)
+        if not callable(value):
+            return value
+
+        def call(*args, **kwargs):
+            out = value(*args, **kwargs)
+            if isinstance(out, GlyphRenderer):
+                setattr(out, f"{self.dim}_range_name", self.range_name)
+                rng = getattr(self, f"{self.dim}_range")
+                rng.renderers = [*rng.renderers, out]
+            return out
+
+        return call
+
+
+def _axis_of(fig, dim: str):
+    """``fig``'s own ``dim`` axis. ``fig.xaxis[0]`` is the top twin axis once there is one."""
+    if isinstance(fig, BokehTwin) and fig.dim == dim:
+        return fig.axis
+    return next(a for a in getattr(fig, f"{dim}axis") if getattr(a, f"{dim}_range_name") == "default")
+
+
 class BokehRenderer(Renderer):
     name = "bokeh"
 
@@ -209,7 +253,45 @@ class BokehRenderer(Renderer):
 
     def get_figure(self, ax: Any) -> Any:
         # ax IS the figure in bokeh
-        return ax
+        return ax.fig if isinstance(ax, BokehTwin) else ax
+
+    def twin(self, ax: Any, dim: str):
+        if "bilog" in (self.current_scale(ax, "x")[0], self.current_scale(ax, "y")[0]):
+            raise NotImplementedError("The bokeh backend does not support twin axes with bilog.")
+        return BokehTwin(ax, dim)
+
+    def _sync_autorange(self, fig: Any) -> None:
+        """BokehJS autoranges a range over every glyph, whichever range the glyph uses.
+        Once twins exist, give each main range only its own glyphs."""
+        for dim in ("x", "y"):
+            figs = [f for f in self.linked_axes(fig, dim) if not isinstance(f, BokehTwin)]
+            rng = getattr(fig, f"{dim}_range")
+            if isinstance(rng, DataRange1d) and any(getattr(f, f"extra_{dim}_ranges") for f in figs):
+                rng.renderers = [r for f in figs for r in f.renderers if getattr(r, f"{dim}_range_name") == "default"]
+
+    def _apply_twin_spec(self, ax: "BokehTwin", spec: PlotSpec) -> None:
+        """Style only the new axis; the shared one belongs to the main plot."""
+        asp, shared = (spec.y, spec.x) if ax.dim == "y" else (spec.x, spec.y)
+        if asp.scale != "linear":
+            raise NotImplementedError("bokeh twin axes are linear only.")
+        numeric_ticks = shared.ticks is not None and not all(isinstance(t, str) for t in shared.ticks)
+        if shared.lim or shared.invert or numeric_ticks:
+            raise NotImplementedError("bokeh: set the shared axis' lim/ticks/invert on the main plot.")
+        ax.axis.axis_label = asp.full_label
+        ax.axis.axis_label_text_font_size = ax.axis.major_label_text_font_size = f"{asp.fontsize}pt"
+        rng = getattr(ax, f"{ax.dim}_range")
+        if asp.lim:
+            rng.start, rng.end = asp.lim if asp.invert is None else sorted(asp.lim, reverse=asp.invert)
+        elif asp.invert is not None:
+            rng.flipped = asp.invert
+        if asp.ticks is not None:
+            text = all(isinstance(t, str) for t in asp.ticks)
+            ax.axis.ticker = FixedTicker(ticks=list(range(len(asp.ticks))) if text else list(asp.ticks))
+            if text:
+                ax.axis.major_label_overrides = dict(enumerate(asp.ticks))
+        if asp.tick_fmt:
+            ax.axis.formatter = PrintfTickFormatter(format=asp.tick_fmt)
+        self._sync_autorange(ax.fig)
 
     def linked_axes(self, ax: Any, dim: str) -> list:
         rng = getattr(ax, f"{dim}_range")
@@ -220,7 +302,7 @@ class BokehRenderer(Renderer):
     def current_scale(self, ax: Any, dim: str):
         if isinstance(getattr(ax, f"{dim}_scale"), LogScale):
             return "log", None
-        if BILOG_TAG in getattr(ax, f"{dim}axis")[0].tags:  # linear scale, transformed data
+        if BILOG_TAG in _axis_of(ax, dim).tags:  # linear scale, transformed data
             spec = get_axes_spec(ax)
             return "bilog", spec and getattr(spec, dim).bilog_c
         return "linear", None
@@ -234,7 +316,7 @@ class BokehRenderer(Renderer):
         rng.name, rng.flipped = "", rng.start > rng.end
         rng.start = rng.end = float("nan")  # bokeh's "unset"
         for f in self.linked_axes(fig, dim):
-            axis = getattr(f, f"{dim}axis")[0]
+            axis = _axis_of(f, dim)
             if axis.ticker.name == _LOG_SNAP:
                 log = isinstance(getattr(f, f"{dim}_scale"), LogScale)
                 axis.ticker = LogTicker(num_minor_ticks=10) if log else BasicTicker()
@@ -258,19 +340,20 @@ class BokehRenderer(Renderer):
         rng.name, rng.tags = _LOG_SNAP, [lo, hi]
         rng.start, rng.end = (hi, lo) if rng.flipped else (lo, hi)
         for f in figs:
-            axis = getattr(f, f"{dim}axis")[0]
+            axis = _axis_of(f, dim)
             if isinstance(axis.ticker, LogTicker):  # not user ticks
                 axis.ticker = FixedTicker(ticks=majors, minor_ticks=minors, name=_LOG_SNAP)
 
     def position_extent(self, ax: Any, dim: str):
-        found = [a for r in ax.renderers for a in _glyph_positions(r, dim)]
+        want = ax.range_name if isinstance(ax, BokehTwin) and ax.dim == dim else "default"
+        found = [a for r in ax.renderers if getattr(r, f"{dim}_range_name") == want for a in _glyph_positions(r, dim)]
         if not found:
             return None
         pooled = np.concatenate(found)
         return float(pooled.min()), float(pooled.max())
 
     def refresh_category_ticks(self, ax: Any, dim: str, labels: list) -> None:
-        axis = getattr(ax, f"{dim}axis")[0]
+        axis = _axis_of(ax, dim)
         auto = dict(axis.major_label_overrides)
         # only labels behaviz derived from the categories, never user tick text
         if auto and auto.items() <= dict(enumerate(labels)).items():
@@ -418,7 +501,13 @@ class BokehRenderer(Renderer):
 
     def apply_axis_spec(self, ax: Any, spec: PlotSpec) -> None:
 
+        if isinstance(ax, BokehTwin):
+            self._apply_twin_spec(ax, spec)
+            return
         fig = ax  # ax is the Bokeh figure
+        if (fig.extra_x_ranges or fig.extra_y_ranges) and "bilog" in (spec.x.scale, spec.y.scale):
+            raise NotImplementedError("The bokeh backend does not support twin axes with bilog.")
+        xaxis, yaxis = _axis_of(fig, "x"), _axis_of(fig, "y")
 
         # Backgrounds (explicit spec fields win over a preset's style colours)
         if spec.figure.axes_color:
@@ -429,7 +518,7 @@ class BokehRenderer(Renderer):
         # Text colour — labels, title, tick labels
         if spec.text_color:
             fig.title.text_color = spec.text_color
-            for axis in (fig.xaxis, fig.yaxis):
+            for axis in (xaxis, yaxis):
                 axis.axis_label_text_color = spec.text_color
                 axis.major_label_text_color = spec.text_color
 
@@ -437,7 +526,7 @@ class BokehRenderer(Renderer):
         if spec.figure.font_family:
             fam = spec.figure.font_family
             fig.title.text_font = fam
-            for axis in (fig.xaxis, fig.yaxis):
+            for axis in (xaxis, yaxis):
                 axis.axis_label_text_font = fam
                 axis.major_label_text_font = fam
 
@@ -448,16 +537,16 @@ class BokehRenderer(Renderer):
             fig.title.text_font_size = f"{tfs}pt"
 
         # Axis labels
-        fig.xaxis.axis_label = spec.x.full_label
-        fig.yaxis.axis_label = spec.y.full_label
-        fig.xaxis.axis_label_text_font_size = f"{spec.x.fontsize}pt"
-        fig.yaxis.axis_label_text_font_size = f"{spec.y.fontsize}pt"
-        fig.xaxis.major_label_text_font_size = f"{spec.x.fontsize}pt"
-        fig.yaxis.major_label_text_font_size = f"{spec.y.fontsize}pt"
+        xaxis.axis_label = spec.x.full_label
+        yaxis.axis_label = spec.y.full_label
+        xaxis.axis_label_text_font_size = f"{spec.x.fontsize}pt"
+        yaxis.axis_label_text_font_size = f"{spec.y.fontsize}pt"
+        xaxis.major_label_text_font_size = f"{spec.x.fontsize}pt"
+        yaxis.major_label_text_font_size = f"{spec.y.fontsize}pt"
 
         # Scale: axis_type is fixed when the figure is made, so switch it here
         # when it changed afterwards (bv.set_xaxis). No-op when already right.
-        for asp, dim, axis in ((spec.x, "x", fig.xaxis), (spec.y, "y", fig.yaxis)):
+        for asp, dim, axis in ((spec.x, "x", xaxis), (spec.y, "y", yaxis)):
             want_log = _scale_type(asp.scale) == "log"
             if want_log != isinstance(getattr(fig, f"{dim}_scale"), LogScale):
                 setattr(fig, f"{dim}_scale", LogScale() if want_log else LinearScale())
@@ -486,26 +575,26 @@ class BokehRenderer(Renderer):
             numeric_ticks = (
                 list(range(len(spec.x.ticks))) if all(isinstance(t, str) for t in spec.x.ticks) else list(spec.x.ticks)
             )
-            fig.xaxis.ticker = FixedTicker(ticks=numeric_ticks)
+            xaxis.ticker = FixedTicker(ticks=numeric_ticks)
             if all(isinstance(t, str) for t in spec.x.ticks):
-                fig.xaxis.major_label_overrides = dict(zip(numeric_ticks, spec.x.ticks))
+                xaxis.major_label_overrides = dict(zip(numeric_ticks, spec.x.ticks))
 
         if spec.y.ticks is not None:
             numeric_ticks = (
                 list(range(len(spec.y.ticks))) if all(isinstance(t, str) for t in spec.y.ticks) else list(spec.y.ticks)
             )
-            fig.yaxis.ticker = FixedTicker(ticks=numeric_ticks)
+            yaxis.ticker = FixedTicker(ticks=numeric_ticks)
             if all(isinstance(t, str) for t in spec.y.ticks):
-                fig.yaxis.major_label_overrides = dict(zip(numeric_ticks, spec.y.ticks))
+                yaxis.major_label_overrides = dict(zip(numeric_ticks, spec.y.ticks))
 
         # bilog: limits/ticks/labels in transformed space (overrides the generic ones above)
         apply_bilog_axes(fig, spec)
 
         # Tick formatters (printf-style, e.g. "%.2f")
         if spec.x.tick_fmt:
-            fig.xaxis.formatter = PrintfTickFormatter(format=spec.x.tick_fmt)
+            xaxis.formatter = PrintfTickFormatter(format=spec.x.tick_fmt)
         if spec.y.tick_fmt:
-            fig.yaxis.formatter = PrintfTickFormatter(format=spec.y.tick_fmt)
+            yaxis.formatter = PrintfTickFormatter(format=spec.y.tick_fmt)
 
         # Grid (visibility + colour/alpha from the spec, major and minor)
         fig.xgrid.visible = spec.x.grid
@@ -527,6 +616,8 @@ class BokehRenderer(Renderer):
             fig.ygrid.minor_grid_line_color = spec.y.grid_color
             fig.ygrid.minor_grid_line_alpha = spec.y.grid_alpha
 
+        self._sync_autorange(fig)
+
         # Axis inversion (None: leave as is). DataRange1d (auto) flips via .flipped; set
         # bounds (lim, decade snap) by their order, and they may be bilog-transformed.
         for dim, asp in (("x", spec.x), ("y", spec.y)):
@@ -542,13 +633,13 @@ class BokehRenderer(Renderer):
         # Spines → axis lines (+ outline box). Bokeh has no default top/right
         # axis, so the common ["bottom","left"] hides the box and keeps the two
         # axis lines. spine_width sets the axis line thickness.
-        fig.xaxis.axis_line_color = (spec.x.spine_color or "black") if "bottom" in spec.x.spines else None
-        fig.yaxis.axis_line_color = (spec.y.spine_color or "black") if "left" in spec.y.spines else None
+        xaxis.axis_line_color = (spec.x.spine_color or "black") if "bottom" in spec.x.spines else None
+        yaxis.axis_line_color = (spec.y.spine_color or "black") if "left" in spec.y.spines else None
 
         # Tick marks: direction (in/out/inout via tick_in+tick_out), length, width, colour.
         # bokeh only draws the primary side (x→bottom, y→left), so tick_sides can
         # only toggle that side off; other sides have no glyph to control.
-        for axis, asp, primary in ((fig.xaxis, spec.x, "bottom"), (fig.yaxis, spec.y, "left")):
+        for axis, asp, primary in ((xaxis, spec.x, "bottom"), (yaxis, spec.y, "left")):
             length = asp.tick_length if asp.tick_length is not None else asp.spine_width * 3
             axis.axis_line_width = asp.spine_width
             axis.major_tick_line_width = asp.tick_width if asp.tick_width is not None else asp.spine_width
