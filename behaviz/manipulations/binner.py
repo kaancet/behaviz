@@ -63,8 +63,11 @@ class CountBinner(_BinnerStrategy):
 
 def _bin(bin_coord: np.ndarray, val_coord: np.ndarray, bin_edges: np.ndarray, agg_fn: Callable):
     centers, agg_val = [], []
-    for lo, hi in zip(bin_edges[:-1], bin_edges[1:]):
-        mask = (bin_coord >= lo) & (bin_coord < hi)
+    last = len(bin_edges) - 2
+    for i, (lo, hi) in enumerate(zip(bin_edges[:-1], bin_edges[1:])):
+        # half-open bins, except the last one includes its right edge (as np.histogram)
+        below = bin_coord <= hi if i == last else bin_coord < hi
+        mask = (bin_coord >= lo) & below
         if mask.any():
             centers.append((lo + hi) / 2)
             agg_val.append(agg_fn(val_coord[mask]))
