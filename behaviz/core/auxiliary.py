@@ -93,7 +93,8 @@ def plot_pval(
         (fig, ax): backend figure and axes handles.
 
     Raises:
-        BehavizDataError: if ``pos`` does not hold exactly two positions.
+        BehavizDataError: if ``pos`` does not hold exactly two positions, or
+            ``p_val`` is not between 0 and 1 (NaN included).
 
     Example:
         >>> bv.plot_pval(0.003, pos=(0, 1), loc=ymax * 1.05, ax=ax)
@@ -104,6 +105,8 @@ def plot_pval(
             "`pos` must hold exactly two x positions, (x1, x2).",
             details={"pos": pos},
         )
+    if not 0 <= p_val <= 1:  # NaN fails this too
+        raise data_error("plot_pval", f"`p_val` must be between 0 and 1, got {p_val}.")
 
     x1, x2 = pos
     h = loc * tail_height
