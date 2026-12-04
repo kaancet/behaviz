@@ -1,3 +1,4 @@
+import warnings
 import numpy as np
 from typing import Optional
 from numpy.typing import ArrayLike
@@ -78,6 +79,10 @@ def plot_hist1d(
     )
 
     step = overrides.pop("density_step", None)
+
+    if not np.isfinite(values).all():
+        raise data_error("plot_hist1d", message="values has NaN or inf.", hint="drop missing/inf rows first.")
+
     # make bins
     data_min = np.nanmin(values)
     data_max = np.nanmax(values)
@@ -87,13 +92,16 @@ def plot_hist1d(
     else:
         if len(bins) < 2:
             raise data_error(
-                "plot_hist1d",
-                "twhen provifing an array of bins, there should be at least 2 elements",
-                "when providing an array of bin edges, there should be at least 2 elements",
+                func="plot_hist1d",
+                message="when providing an array of bin edges, there should be at least 2 elements",
                 details={"bins": bins},
             )
 
         bin_edges = np.asarray(bins)
+
+    outside = np.sum((values < bin_edges[0]) | (values > bin_edges[-1]))
+    if outside:
+        warnings.warn(f"plot_hist1d: {outside} of {len(values)} values fall outside the bins, not counted.")
 
     counts, bin_edges = np.histogram(values, bins=bin_edges)
     widths = np.diff(bin_edges)

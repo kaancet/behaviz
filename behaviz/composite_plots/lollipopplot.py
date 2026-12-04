@@ -1,7 +1,8 @@
+import numpy as np
 from typing import Optional
 from numpy.typing import ArrayLike
 
-from behaviz.core import BehavizAxes, BehavizFigure, plot_function, plot_bar, plot_scatter, Channel
+from behaviz.core import BehavizAxes, BehavizFigure, plot_function, plot_line, plot_scatter, Channel
 from behaviz.spec import PlotSpec, AxisSpec, FigureSpec
 
 from behaviz.composite_plots.styling import split_styles
@@ -34,7 +35,7 @@ def plot_lollipop(
         data: optional dataframe-like the string channels are resolved against.
         ax: axes to plot on (created if None).
         spec: plot specification.
-        **overrides: styling routed per component with ``bar_``/``scatter_``
+        **overrides: styling routed per component with ``stem_``/``head_``
             prefixes (unprefixed kwargs are shared).
 
     Returns:
@@ -44,22 +45,32 @@ def plot_lollipop(
         BehavizDataError: if shapes or types are inconsistent.
 
     Example:
-        >>> bv.plot_lollipop(range(5), counts, scatter_s=60)
+        >>> bv.plot_lollipop(range(5), counts, head_s=60)
     """
     style = split_styles(
         overrides,
-        ("bar", "scatter"),
+        ("stem", "head"),
         defaults={
-            "bar": {"color": "#000000"},
-            "scatter": {
+            "stem": {
+                "color": "#000000",
+                "linewidth": 2,
+            },
+            "head": {
                 "s": 40,
                 "color": "#FFFFFF",
                 "edgecolor": "#000000",
+                "zorder": 3,  # matplotlib draws lines above dots otherwise
             },
         },
     )
 
-    _, ax = plot_bar(x, y, ax=ax, spec=spec, width=0.05, **style["bar"])
-    _, ax = plot_scatter(x, y, ax=ax, spec=spec, **style["scatter"])
+    # there might be bottom. for the stems, we need to offset the heads accordingly
+    bottom = style["stem"].pop("bottom", 0) + np.zeros(len(y))
+    top = bottom + y
+    gap = np.full(len(y), np.nan)
+    stem_x = np.column_stack([x, x, gap]).ravel()
+    stem_y = np.column_stack([bottom, top, gap]).ravel()
+    _, ax = plot_line(stem_x, stem_y, ax=ax, spec=spec, **style["stem"])
+    _, ax = plot_scatter(x, top, ax=ax, spec=spec, **style["head"])
 
     return ax

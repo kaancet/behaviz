@@ -63,31 +63,35 @@ def plot_parallel(
             details={"x": x, "ys": ys},
             hint=f"expected rows of length {len(x)}, got lengths {sorted(row_lengths)}.",
         )
+
+    if len(np.unique(x)) != len(x):
+        raise data_error(
+            func="plot_parallel",
+            message="`x` repeats a position, so two columns would overlap.",
+            details={"x": x},
+            hint="Check your x values for repetition",
+        )
+
     ys = np.vstack(ys)
 
     style = split_styles(
         overrides,
-        ("line", "scatter"),
+        ("line", "data"),
         defaults={
             "line": {"color": "#000000"},
-            "scatter": {
-                "s": 40,
+            "data": {
+                "s": 10,
                 "color": "#FFFFFF",
                 "edgecolor": "#000000",
+                "zorder": 3,
             },
         },
     )
 
-    # plot the lines
+    _, ax = plot_vertical(x, ax=ax, spec=spec, **style["line"])
     for yi in ys:
         _, ax = plot_line(x, yi, ax=ax, spec=spec, **style["line"])
-
-    # plot the the dots
-
     for i, xi in enumerate(x):
-        yi = ys[:, i]
-        xi = np.asarray([xi] * len(yi))
-        _, ax = plot_scatter(xi, yi, ax=ax, spec=spec, **style["scatter"])
-        _, ax = plot_vertical(xi, ax=ax, spec=spec, color="#000000", linewidth=0.3, alpha=0.9)
+        _, ax = plot_scatter(np.full(len(ys), xi), ys[:, i], ax=ax, spec=spec, **style["data"])
 
     return ax

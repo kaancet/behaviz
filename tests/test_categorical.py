@@ -181,9 +181,6 @@ def test_reference_line_on_the_other_axis_is_fine(backend):
 
 @pytest.mark.parametrize("plot", [bv.plot_raincloud, bv.plot_violin, bv.plot_boxplot])
 def test_composites_still_extend(backend, plot, request):
-    if plot is bv.plot_boxplot:
-        reason = "existing bug: plot_boxplot passes its y errors as xerr, so whiskers cross other slots"
-        request.applymarker(pytest.mark.xfail(strict=True, reason=reason))
     ax = plot(["a", "b"], YS[:2])[1]
     plot(["c"], YS[:1], ax=ax)
     assert tick_labels(ax, backend) == ["a", "b", "c"]
