@@ -42,7 +42,7 @@ def plot_hist1d(
             name when ``data=`` is given.
         bin_width: histogram bin width in data units.
         pdf (bool, Optional): also draw a Gaussian-KDE curve on a twin axis. Defaults to False
-        cdf:
+        cdf (bool, Optional): draw the cdf. Defaults to False
         data: optional dataframe-like the string channel is resolved against.
         ax: axes to plot on (created if None).
         spec: plot specification.

@@ -37,6 +37,8 @@ class Channel:
         ``"raw"``               bound and dataframe-resolved only — no coercion.
                                 The escape hatch for odd contracts checked in
                                 the function body.
+        ``"error"``             error-bar sizes: shape (N,), or (N, 2) rows of
+                                (low, high). Never negative.
     required
         When False, ``None`` is allowed and passed through untouched.
     same_length_as
@@ -220,12 +222,27 @@ def _coerce_scalar_or_vector(func: str, name: str, value: Any) -> Any:
     return _coerce_vector(func, name, value)
 
 
+def _coerce_error(func: str, name: str, value: Any) -> np.ndarray:
+    try:
+        a = np.asarray(value)
+        if a.dtype == object:  # list column
+            a = np.asarray(a.tolist())
+    except ValueError:  # ragged / mixed
+        a = None
+    if a is None or a.dtype.kind not in "iufm" or not (a.ndim == 1 or (a.ndim == 2 and a.shape[1] == 2)):
+        raise data_error(func, f"`{name}` needs one value, or one (low, high) pair, per point.")
+    if (a < np.zeros((), a.dtype)).any():
+        raise data_error(func, f"`{name}` has negative values; errors are distances from the point.")
+    return a
+
+
 _COERCERS = {
     "vector": _coerce_vector,
     "vectors": _coerce_vectors,
     "grid": _coerce_grid,
     "scalar_or_vector": _coerce_scalar_or_vector,
     "raw": lambda func, name, value: value,
+    "error": _coerce_error,
 }
 
 
@@ -242,7 +259,7 @@ def _channel_length(channel: Channel, value: Any) -> int | None:
     """Group count of a coerced value, or None when length doesn't apply."""
     if value is None:
         return None
-    if channel.kind in ("vector", "vectors"):
+    if channel.kind in ("vector", "vectors", "error"):
         return len(value)
     if channel.kind == "scalar_or_vector" and isinstance(value, np.ndarray):
         return len(value)

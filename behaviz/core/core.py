@@ -5,7 +5,6 @@ from ..backends.renderer_manager import get_renderer
 from ..backends.renderer import BehavizAxes, BehavizFigure
 from .plot_setup import plot_function
 from .channels import Channel
-from .errors import data_error
 
 from ..spec import PlotSpec, AxisSpec, FigureSpec
 from ..spec.colorbar_spec import ColorbarSpec
@@ -134,8 +133,8 @@ def plot_hbar(
     channels=[
         Channel("x", categorical=True),
         Channel("y", same_length_as="x"),
-        Channel("xerr", kind="raw"),
-        Channel("yerr", kind="raw"),
+        Channel("xerr", kind="error", required=False, same_length_as="x"),
+        Channel("yerr", kind="error", required=False, same_length_as="x"),
     ],
     grouping="dodge",
 )
@@ -154,9 +153,10 @@ def plot_errorbar(
         x: x values, shape (N,). Array-like, or a column name when ``data=``
             is given.
         y: y values, shape (N,). Same accepted types as ``x``.
-        xerr, yerr: error bar sizes.
-            shape (N,): symmetric +/- values.
-            shape (2, N): separate lower and upper magnitudes (both positive).
+        xerr, yerr: error sizes as distances from the point, never negative.
+            shape (N,): one value per point, used for both sides.
+            shape (N, 2): one (low, high) pair per point, e.g. a column of
+            length-2 lists.
         data: optional dataframe-like the string channels are resolved against.
         ax: axes to plot on (created if None).
         spec: plot specification.
@@ -167,35 +167,15 @@ def plot_errorbar(
         (fig, ax): backend figure and axes handles.
 
     Raises:
-        BehavizDataError: if shapes or types are inconsistent.
+        BehavizDataError: on wrong shape or length, or negative errors.
 
     Example:
-        >>> bv.plot_errorbar(x, means, sems, capsize=4)
+        >>> bv.plot_errorbar(x, means, yerr=sems, capsize=4)
     """
 
-    n = x.shape[0]
-    if xerr is not None:
-        xerr = np.asarray(xerr)
-        if not (xerr.shape == (n,) or xerr.shape == (2, n)):
-            raise data_error(
-                "plot_errorbar",
-                "`xerr` must be shape (N,) for symmetric or (2, N) for asymmetric errors.",
-                details={"x": x, "xerr": xerr},
-                hint=f"N = {n} here.",
-            )
-
-    if yerr is not None:
-        yerr = np.asarray(yerr)
-        if not (yerr.shape == (n,) or yerr.shape == (2, n)):
-            raise data_error(
-                "plot_errorbar",
-                "`yerr` must be shape (N,) for symmetric or (2, N) for asymmetric errors.",
-                details={"x": x, "yerr": yerr},
-                hint=f"N = {n} here.",
-            )
-
     r = get_renderer()
-    r.errorbar(ax, x, y, xerr, yerr, **overrides)
+    # backends want (N,) or (2, N); .T leaves 1-D unchanged
+    r.errorbar(ax, x, y, None if xerr is None else xerr.T, None if yerr is None else yerr.T, **overrides)
     return ax
 
 

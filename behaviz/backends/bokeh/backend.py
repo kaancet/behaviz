@@ -812,22 +812,20 @@ class BokehRenderer(Renderer):
                 mk["line_width"] = markeredgewidth
             self._call(ax, "scatter", x, y, **mk)
 
-        # Caps: horizontal "dash" markers sized in px, like matplotlib's cap
-        # markers (which are drawn 2*capsize wide)
         if capsize:
             cap_kw = dict(err_kw)
             cap_kw.pop("line_width", None)
             cap_kw["size"] = 2 * capsize
             if capthick is not None:
                 cap_kw["line_width"] = capthick
-            self._call(
-                ax,
-                "scatter",
-                x=np.concatenate([np.asarray(x), np.asarray(x)]),
-                y=np.concatenate([y_lower, y_upper]),
-                marker="dash",
-                **cap_kw,
-            )
+            for err, xs, ys, angle in (
+                (yerr, (x, x), (y_lower, y_upper), 0),
+                (xerr, (x_lower, x_upper), (y, y), np.pi / 2),
+            ):
+                if err is not None:
+                    self._call(
+                        ax, "scatter", x=np.concatenate(xs), y=np.concatenate(ys), marker="dash", angle=angle, **cap_kw
+                    )
 
     def bar(self, ax, x, y, width, bottom=None, **kwargs):
         # behaviz bar semantics follow matplotlib: y is the bar *height*

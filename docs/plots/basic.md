@@ -75,9 +75,9 @@ bv.plot_hbar(y, x, ax=ax,height=0.1,color="#249922",edgecolor="#880000",linewidt
 ```python
 lower = np.full_like(y, 0.15)
 upper = np.full_like(y, 0.33)
-err = np.vstack([lower, upper])
+err = np.column_stack([lower, upper])  # (N, 2): (low, high) per point
 
-bv.plot_errorbar(x[::2], y[::2], err[:,::2],color="navy", capsize=3, elinewidth=2, linewidth=0)
+bv.plot_errorbar(x[::2], y[::2], yerr=err[::2], color="navy", capsize=3, elinewidth=2, linewidth=0) elinewidth=2, linewidth=0)
 ```
 
 Override the cap/line styling with `capsize=`, `elinewidth=`, `ecolor=`, `capthick=`

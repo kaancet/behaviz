@@ -152,8 +152,6 @@ def _slice_value(v: Any, mask: np.ndarray, n: int) -> Any:
         return v  # scalar (scalar_or_vector) or non-array — same for every series
     if v.ndim == 1 and v.shape[0] == n:
         return v[mask]
-    if v.ndim == 2 and v.shape[1] == n:  # e.g. errorbar err of shape (2, N)
-        return v[:, mask]
     if v.ndim >= 1 and v.shape[0] == n:
         return v[mask]
     return v

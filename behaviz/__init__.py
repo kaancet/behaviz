@@ -57,7 +57,7 @@ from behaviz.presets import (
 from behaviz.composite_plots.styling import split_styles
 
 # composite plots
-from behaviz.composite_plots.boxplot import plot_boxplot
+from behaviz.composite_plots.boxplot import plot_boxplot, plot_hboxplot
 from behaviz.composite_plots.hist1dplot import plot_hist1d
 from behaviz.composite_plots.lollipopplot import plot_lollipop
 from behaviz.composite_plots.parallelplot import plot_parallel
@@ -94,6 +94,7 @@ __all__ = [
     "plot_alluvial",
     # composite plots
     "plot_boxplot",
+    "plot_hboxplot",
     "plot_hist1d",
     "plot_lollipop",
     "plot_parallel",

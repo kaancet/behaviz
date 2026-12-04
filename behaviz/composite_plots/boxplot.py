@@ -233,7 +233,18 @@ def plot_hboxplot(
 ) -> BehavizAxes | BehavizFigure:
     """Horizontal :func:`plot_boxplot`: boxes at ``y``, values along x.
 
-    ``height`` is the box thickness; every other option is the same.
+    Args:
+        y: box positions or category labels, shape (N,). Array-like, or a column
+            name when ``data=`` is given.
+        xs: N 1-D arrays (ragged lengths allowed), or a 2-D array read as one
+            distribution per row.
+        height: box thickness in data units, scalar or one per box.
+        ax: axes to plot on (created if None).
+        spec: plot specification.
+        **options: same as :func:`plot_boxplot`.
+
+    Returns:
+        (fig, ax): backend figure and axes handles.
 
     Example:
         >>> bv.plot_hboxplot(["ctrl", "treat"], [ctrl, treat])

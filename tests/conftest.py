@@ -1,5 +1,6 @@
 import matplotlib
-matplotlib.use("Agg")   # must happen before any other mpl import
+
+matplotlib.use("Agg")  # must happen before any other mpl import
 
 import numpy as np
 import pytest
@@ -32,7 +33,7 @@ def xy_err(xy):
 def xy_err_2row(xy):
     """Asymmetric errors: shape (2, N)."""
     x, y = xy
-    err = np.vstack([np.full_like(y, 0.05), np.full_like(y, 0.15)])
+    err = np.column_stack([np.full_like(y, 0.05), np.full_like(y, 0.15)])
     return x, y, err
 
 

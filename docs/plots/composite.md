@@ -30,9 +30,9 @@ with bv.canvas(spec=BOXPLOT_SPEC, ax=ax) as ax:
     maxs = np.array([np.nanmax(yi) for yi in dists])
     medians = np.array([np.nanmedian(yi) for yi in dists])
 
-    err = np.vstack(((medians - mins).reshape(1, -1), (maxs - medians).reshape(1, -1)))
+    err = np.column_stack((medians - mins, maxs - medians))
 
-    _, ax = bv.plot_errorbar(pos, medians, err, color="#000000", linewidth=0,capsize=4, ecolor="#000000")
+    _, ax = bv.plot_errorbar(pos, medians, yerr=err, color="#000000", linewidth=0,capsize=4, ecolor="#000000")
 
     # plot the bars with IQR-median-IQR
     t_iqr = np.array([np.nanquantile(yi, q=0.75) for yi in dists])

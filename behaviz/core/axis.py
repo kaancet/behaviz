@@ -12,7 +12,7 @@ from .plot_setup import check_categorical_scale, merged_categories
 def _set_axis(dim: str, first, second, ax, fields: dict) -> None:
     """Change the axis; scale, limit, labels etc.
     Helper function that works out which axes and scale the caller meant, changes only that axis,
-    and remembers the result so later plot calls on the same axes keep it.
+    and remembers the result so later plot calls on the same axes keep it (only in bv.canvas).
 
     Args:
         dim: The axis dimension, either "x" or "y"
