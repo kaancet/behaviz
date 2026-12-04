@@ -29,6 +29,7 @@ _CANON_TO_BOKEH: dict[str, list[str]] = {
     # Fill-specific
     "fillcolor": ["fill_color"],
     "fill_color": ["fill_color"],
+    "facecolor": ["fill_color"],
     "edgecolor": ["line_color"],
     "edgecolors": ["line_color"],
     "fill_alpha": ["fill_alpha"],
