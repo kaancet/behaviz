@@ -93,6 +93,10 @@ class Renderer(ABC):
         """Axes sharing ``ax``'s ``dim`` ("x"/"y") axis, ``ax`` included."""
         return [ax]
 
+    def share_axis(self, ax, other, dim: str) -> None:
+        """Link ``other``'s ``dim`` ("x"/"y") axis to ``ax``'s (separate panels; ``twin`` overlays one)."""
+        raise self._unsupported("linking two panels' axes", "Use bv.grid(sharex=/sharey=) instead.")
+
     @abstractmethod
     def current_scale(self, ax, dim: str):
         """``(scale, bilog_c)`` the axes' ``dim`` axis has now."""

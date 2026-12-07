@@ -360,3 +360,117 @@ def test_hist2d_hist_and_hex_reject_hue(kind):
 def test_contour_label_rejected_on_filled():
     with pytest.raises(bv.BehavizDataError):
         bv.plot_contour(np.ones((3, 3)) * np.arange(3), filled=True, label="a")
+
+
+# ── plot_joint ──────────────────────────────────────────────────────────────
+def _edge_bars(panel, backend, horizontal):
+    """(centres, counts, thickness) of a joint plot's edge histogram."""
+    if backend == "matplotlib":
+        ps = panel.patches
+        if horizontal:
+            return (np.array([p.get_y() + p.get_height() / 2 for p in ps]), np.array([p.get_width() for p in ps]), np.array([p.get_height() for p in ps]))
+        return (np.array([p.get_x() + p.get_width() / 2 for p in ps]), np.array([p.get_height() for p in ps]), np.array([p.get_width() for p in ps]))
+    r = panel.renderers[0]
+    d, g = r.data_source.data, r.glyph
+    if horizontal:
+        return np.asarray(d[g.y], float), np.asarray(d[g.right], float), np.asarray(d[g.height], float)
+    return np.asarray(d[g.x], float), np.asarray(d[g.top], float), np.asarray(d[g.width], float)
+
+
+@pytest.mark.parametrize("backend", ["matplotlib", "bokeh"])
+@pytest.mark.parametrize("kind", ["scatter", "hist"])
+def test_joint_edge_histograms_are_hand_counted_bins(backend, kind):
+    x, y = _hist2d_points()
+    set_renderer(backend)
+    _, _, edges = bv.plot_joint(x, y, kind=kind, bins=12)
+    for v, panel, horizontal in ((x, edges["x"], False), (y, edges["y"], True)):
+        e = np.linspace(v.min(), v.max(), 13)  # == np.histogram2d's edges for "hist"
+        want = [np.sum((v >= e[i]) & ((v < e[i + 1]) if i < 11 else (v <= e[i + 1]))) for i in range(12)]
+        centres, counts, thickness = _edge_bars(panel, backend, horizontal)
+        assert np.allclose(centres, (e[:-1] + e[1:]) / 2) and np.array_equal(counts, want) and np.allclose(thickness, np.diff(e))
+
+
+@pytest.mark.parametrize("backend", ["matplotlib", "bokeh"])
+def test_joint_kde_edges_are_1d_kdes(backend):
+    from scipy.stats import gaussian_kde
+
+    x, y = _hist2d_points()
+    set_renderer(backend)
+    _, _, edges = bv.plot_joint(x, y, kind="kde")
+    for v, panel, swap in ((x, edges["x"], False), (y, edges["y"], True)):
+        kde = gaussian_kde(v)
+        bw = np.sqrt(kde.covariance[0, 0])
+        grid = np.linspace(v.min() - 3 * bw, v.max() + 3 * bw, 200)
+        if backend == "matplotlib":
+            lx, ly = panel.lines[0].get_xdata(), panel.lines[0].get_ydata()
+        else:
+            d = panel.renderers[0].data_source.data
+            lx, ly = np.asarray(d["x"]), np.asarray(d["y"])
+        if swap:
+            lx, ly = ly, lx
+        assert np.allclose(lx, grid) and np.allclose(ly, kde(grid))
+
+
+@pytest.mark.parametrize("backend", ["matplotlib", "bokeh"])
+def test_joint_edges_follow_main_panel_lim_and_invert(backend):
+    x, y = _hist2d_points()
+    set_renderer(backend)
+    spec = bv.PlotSpec(x=bv.AxisSpec(lim=(-3, 9)), y=bv.AxisSpec(lim=(-15, 0), invert=True))
+    _, main, edges = bv.plot_joint(x, y, spec=spec)
+    if backend == "matplotlib":
+        assert edges["x"].get_xlim() == main.get_xlim() == (-3, 9)
+        assert edges["y"].get_ylim() == main.get_ylim() == (0, -15)
+    else:
+        assert edges["x"].x_range is main.x_range and edges["y"].y_range is main.y_range
+        assert (main.x_range.start, main.x_range.end) == (-3, 9) and (main.y_range.start, main.y_range.end) == (0, -15)
+        assert edges["x"].y_range is not main.y_range and edges["y"].x_range is not main.x_range
+
+
+@pytest.mark.parametrize("bad", [dict(ax=object()), dict(kind="box"), dict(bins=0), dict(hue=[0] * 302)])
+def test_joint_rejects_bad_input(bad):
+    x, y = _hist2d_points()
+    with pytest.raises(bv.BehavizDataError):
+        bv.plot_joint(x, y, **bad)
+
+
+@pytest.mark.parametrize("backend", ["matplotlib", "bokeh"])
+def test_joint_kde_hue_edges_are_each_groups_kde_in_its_colour(backend):
+    from matplotlib.colors import to_hex
+    from scipy.stats import gaussian_kde
+
+    from behaviz.core.palette import resolve_palette
+
+    rng = np.random.default_rng(0)
+    x = np.r_[rng.normal(0, 1, 200), rng.normal(4, 0.5, 50)]
+    y = np.r_[rng.normal(0, 1, 200), rng.normal(3, 0.5, 50)]
+    g = np.r_[["a"] * 200, ["b"] * 50]
+    order = ["b", "a"]
+    colors = resolve_palette(order, None)
+    set_renderer(backend)
+    _, main, edges = bv.plot_joint(x, y, kind="kde", hue=g, hue_order=order)
+
+    if backend == "matplotlib":
+        main_cols = [to_hex(cs.get_edgecolor()[0]) for cs in main.collections]
+    else:
+        main_cols = [to_hex(r.line_renderer.glyph.line_color) for r in main.renderers]
+    assert main_cols == [to_hex(colors[c]) for c in order]
+    for v, panel, swap in ((x, edges["x"], False), (y, edges["y"], True)):
+        if backend == "matplotlib":
+            lines = [(l.get_xdata(), l.get_ydata(), to_hex(l.get_color())) for l in panel.lines]
+        else:
+            lines = [(np.asarray(r.data_source.data["x"]), np.asarray(r.data_source.data["y"]), to_hex(r.glyph.line_color)) for r in panel.renderers]
+        assert [c for *_, c in lines] == main_cols
+        for (lx, ly, _), cat in zip(lines, order):
+            kde = gaussian_kde(v[g == cat])
+            bw = np.sqrt(kde.covariance[0, 0])
+            grid = np.linspace(v[g == cat].min() - 3 * bw, v[g == cat].max() + 3 * bw, 200)
+            if swap:
+                lx, ly = ly, lx
+            assert np.allclose(lx, grid) and np.allclose(ly, kde(grid))
+
+
+@pytest.mark.parametrize("bad", [dict(kind="scatter", hue=["a"] * 302), dict(kind="hist", hue=["a"] * 302), dict(kind="kde", group=["a"] * 302), dict(kind="kde", hue=["a"] * 5)])
+def test_joint_hue_only_for_kde(bad):
+    x, y = _hist2d_points()
+    with pytest.raises(bv.BehavizDataError):
+        bv.plot_joint(x, y, **bad)

@@ -45,6 +45,34 @@ each other.
 fig, ax = bv.plot_hist2d("rt", "accuracy", data=df, kind="kde", colorbar="density")
 ```
 
+## Joint plot
+
+`(x, y)` in a main panel, with each variable's distribution along the top and right edges. The
+main panel depends on `kind`: `"scatter"`, `"reg"` (`plot_regression`), or `"hist"` / `"hex"` /
+`"kde"` (`plot_hist2d`). The edges are histograms of `bins` equal-width bins spanning the data
+(for `"hist"` the same edges as the 2-D bins), or 1-D KDE curves for `"kde"`. The top panel
+shares the main panel's x axis and the right panel its y axis, so `lim`, `invert` and `scale`
+set on the main panel apply to the edges too.
+
+It always makes its own 3-panel figure (`ax=` raises) and returns the main panel plus the edges:
+
+```python
+fig, ax, edges = bv.plot_joint("rt", "accuracy", data=df, kind="kde", ratio=4)
+edges["x"], edges["y"]  # top and right panels
+```
+
+Style the main panel with `joint_` and the edges with `marginal_` prefixes
+(`marginal_color="grey"`).
+
+`hue=` works with `kind="kde"`: each group gets its own contour lines in the main panel and its
+own KDE curve on each edge, all in the group's colour (`hue_order` / `palette` as elsewhere).
+Each group's density is its own (integrates to 1 whatever the group's size), so heights are not
+comparable across groups. Other kinds, and `group=`, raise.
+
+```python
+fig, ax, edges = bv.plot_joint("rt", "accuracy", data=df, kind="kde", hue="condition")
+```
+
 ## Building your own plots
 
 We will build a boxplot as an example. First, set a spec that you want to use (optional)

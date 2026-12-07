@@ -28,6 +28,7 @@ share the same conventions:
 | `plot_regression` | scatter + least-squares fit + confidence band | [Composite](composite.md#regression) |
 | `plot_qq` | sample quantiles vs a distribution's quantiles | [Composite](composite.md#q-q-plot) |
 | `plot_hist2d` | 2-D histogram, hexbin or KDE of points | [Composite](composite.md#2-d-histogram) |
+| `plot_joint` | (x, y) plot with each variable's distribution on the edges | [Composite](composite.md#joint-plot) |
 | `plot_vertical` | vertical reference lines | [Annotations](annotation.md) |
 | `plot_horizontal` | horizontal reference lines | [Annotations](annotation.md) |
 | `plot_pval` | significance bracket | [Annotations](annotation.md) |

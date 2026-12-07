@@ -300,6 +300,11 @@ class BokehRenderer(Renderer):
         figs.add(ax)
         return [f for f in figs if getattr(f, f"{dim}_range") is rng]
 
+    def share_axis(self, ax: Any, other: Any, dim: str) -> None:
+        rng = getattr(ax, f"{dim}_range")
+        setattr(other, f"{dim}_range", rng)
+        _RANGE_FIGS.setdefault(rng, WeakSet()).update((ax, other))
+
     def current_scale(self, ax: Any, dim: str):
         if isinstance(getattr(ax, f"{dim}_scale"), LogScale):
             return "log", None
