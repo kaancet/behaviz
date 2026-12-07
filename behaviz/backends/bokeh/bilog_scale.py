@@ -118,7 +118,10 @@ def sync_bilog_data(fig, spec) -> None:
             log = asp.scale == "log"
             axis.ticker = LogTicker() if log else BasicTicker()
             axis.formatter = LogTickFormatter() if log else BasicTickFormatter()
-            if not asp.lim:
+            rng = getattr(fig, f"{dim}_range")
+            if not asp.lim and isinstance(rng, DataRange1d):
+                rng.start = rng.end = float("nan")  # back to auto, same (shared) object
+            elif not asp.lim:
                 setattr(fig, f"{dim}_range", DataRange1d())
         if c is not None and skipped:
             warnings.warn(
@@ -162,7 +165,8 @@ def apply_bilog_axes(fig, spec) -> None:
         if BILOG_TAG not in axis.tags:
             axis.tags = [*axis.tags, BILOG_TAG]
         if asp.lim:
-            setattr(fig, f"{dim}_range", Range1d(*(float(bilog(v, c)) for v in asp.lim)))
+            rng = getattr(fig, f"{dim}_range")
+            rng.start, rng.end = (float(bilog(v, c)) for v in asp.lim)
         lim = asp.lim or _raw_range(fig, dim)
         if lim is None:
             continue

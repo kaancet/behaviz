@@ -248,3 +248,34 @@ class TestBokehRefusesUnsupported:
         x, y = xy
         with bv.grid(1, 2) as axs:
             bv.plot_line(x, y, ax=axs[0, 0])
+
+
+# BUG #22: bokeh shared axes stay linked when one panel sets lim / bilog.
+def test_bokeh_shared_axes_stay_linked():
+    import behaviz as bv
+    from behaviz import PlotSpec, AxisSpec
+    from behaviz.core.scales import bilog
+
+    bv.set_renderer("bokeh")
+    try:
+        with bv.grid(1, 2, sharey=True) as axs:
+            bv.plot_line([1, 2], [20, 80], ax=axs[0, 1])
+            bv.plot_line([1, 2], [20, 80], ax=axs[0, 0], spec=PlotSpec(y=AxisSpec(lim=(0, 100))))
+        assert axs[0, 0].y_range is axs[0, 1].y_range
+        assert (axs[0, 1].y_range.start, axs[0, 1].y_range.end) == (0, 100)
+
+        with bv.grid(1, 2, sharey=True) as axs:
+            bv.plot_line([1, 2], [20, 80], ax=axs[0, 1])
+            bv.plot_line([1, 2], [20, 80], ax=axs[0, 0], spec=PlotSpec(y=AxisSpec(lim=(0, 100), invert=True)))
+        assert axs[0, 0].y_range is axs[0, 1].y_range
+        assert (axs[0, 1].y_range.start, axs[0, 1].y_range.end) == (100, 0)
+
+        with bv.grid(1, 2, sharey=True) as axs:
+            bv.plot_line([1, 2], [1, 1000], ax=axs[0, 1])
+            bv.plot_line([1, 2], [1, 1000], ax=axs[0, 0], spec=PlotSpec(y=AxisSpec(scale="bilog", lim=(1, 1000))))
+            assert axs[0, 0].y_range is axs[0, 1].y_range
+            assert np.allclose((axs[0, 1].y_range.start, axs[0, 1].y_range.end), (bilog(1), bilog(1000)))
+            bv.set_yaxis(ax=axs[0, 0], scale="linear", lim=None)
+        assert axs[0, 0].y_range is axs[0, 1].y_range
+    finally:
+        bv.set_renderer("matplotlib")

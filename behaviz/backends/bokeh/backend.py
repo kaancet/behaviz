@@ -562,10 +562,11 @@ class BokehRenderer(Renderer):
         sync_bilog_data(fig, spec)
 
         # Limits
-        if spec.x.lim:
-            fig.x_range = Range1d(*spec.x.lim)
-        if spec.y.lim:
-            fig.y_range = Range1d(*spec.y.lim)
+        # Set the existing range in place: shared panels hold this same object (BUG #22).
+        for asp, dim in ((spec.x, "x"), (spec.y, "y")):
+            if asp.lim:
+                rng = getattr(fig, f"{dim}_range")
+                rng.start, rng.end = asp.lim
 
         for asp, dim in ((spec.x, "x"), (spec.y, "y")):
             if asp.scale == "log" and asp.ticks is None:
@@ -631,7 +632,8 @@ class BokehRenderer(Renderer):
             )
             invert = asp.invert != backwards
             rng = getattr(fig, f"{dim}_range")
-            if isinstance(rng, Range1d) or rng.name == _LOG_SNAP:
+            # explicit bounds (Range1d, lim, decade snap) flip by their order; nan = unset
+            if isinstance(rng, Range1d) or rng.start == rng.start:
                 lo, hi = sorted((rng.start, rng.end))
                 rng.start, rng.end = (hi, lo) if invert else (lo, hi)
             else:
