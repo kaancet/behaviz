@@ -134,6 +134,15 @@ HEXBIN = PlotType(
     mpl_dummy_args=([0, 1, 2, 3], [0, 1, 2, 3]),
 )
 
+CONTOUR = PlotType(
+    name="contour",
+    backend_methods={
+        "matplotlib": "contour",
+        "bokeh": "contour",
+    },
+    mpl_dummy_args=([[0, 1], [1, 2]],),
+)
+
 SANKEY = PlotType(
     name="sankey",
     backend_methods={
@@ -168,6 +177,7 @@ ALL_PLOTS = {
         FILL_BETWEEN,
         PIE,
         HEXBIN,
+        CONTOUR,
         SANKEY,
         ALLUVIAL,
     ]

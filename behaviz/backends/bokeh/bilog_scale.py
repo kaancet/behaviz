@@ -21,6 +21,7 @@ from bokeh.models import (
     BasicTickFormatter,
     BasicTicker,
     ColumnDataSource,
+    ContourRenderer,
     DataRange1d,
     FixedTicker,
     HoverTool,
@@ -90,6 +91,9 @@ def sync_bilog_data(fig, spec) -> None:
     """Phase 1: glyph data = ``bilog(raw)`` on bilog axes, raw everywhere else."""
     for asp, dim, axis in ((spec.x, "x", fig.xaxis[0]), (spec.y, "y", fig.yaxis[0])):
         c = _c(asp) if asp.scale == "bilog" else None
+        if c is not None and any(isinstance(r, ContourRenderer) for r in fig.renderers):
+            # ponytail: contour data is nested ragged arrays; transform them if bilog contours are needed
+            raise NotImplementedError(f"bokeh: contours on a bilog {dim}-axis are not supported; use matplotlib.")
         cols, skipped = _scan(fig, dim)
         touched = []
         for ds, f in cols:

@@ -193,6 +193,12 @@ class Renderer(ABC):
         pass
 
     @abstractmethod
+    def contour(self, ax, x, y, z, levels=10, filled=False, cmap="viridis", **kwargs):
+        """Contour lines (``filled=False``) or bands (``filled=True``) of grid ``z``
+        sampled at 1-D coordinates ``x`` (columns) and ``y`` (rows)."""
+        pass
+
+    @abstractmethod
     def sankey(self, ax, layout, **kwargs):
         """Draw a precomputed flow layout (ribbons + nodes) on ``ax``."""
         pass

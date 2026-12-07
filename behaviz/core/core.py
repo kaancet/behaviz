@@ -1,5 +1,6 @@
 import numpy as np
 from typing import Optional
+from numpy.typing import ArrayLike
 
 from ..backends.renderer_manager import get_renderer
 from ..backends.renderer import BehavizAxes, BehavizFigure
@@ -541,4 +542,85 @@ def plot_hexbin(
     if colorbar:
         r.colorbar(ax, mappable, ColorbarSpec.coerce(colorbar))
 
+    return ax
+
+
+@plot_function(
+    default_spec=DEFAULT_SPEC,
+    channels=[
+        Channel("z", kind="grid"),
+        Channel("x", required=False),
+        Channel("y", required=False),
+    ],
+)
+def plot_contour(
+    z: np.ndarray,
+    x: Optional[np.ndarray] = None,
+    y: Optional[np.ndarray] = None,
+    levels: int | ArrayLike = 10,
+    filled: bool = False,
+    cmap: str = "viridis",
+    colorbar: bool | str | ColorbarSpec = False,
+    ax: Optional[BehavizAxes] = None,
+    spec: Optional[PlotSpec] = None,
+    **overrides,
+) -> tuple[BehavizFigure, BehavizAxes]:
+    """Contour lines (or filled bands) of a 2-D grid of values.
+
+    ``z[i, j]`` is the value at ``(x[j], y[i])``: rows run along y, columns
+    along x — the same layout as ``plot_image(values, origin="lower")``.
+
+    Args:
+        z: 2-D array of values, shape (n_rows, n_cols). NaN cells are left out
+            of the contours (a gap), never filled in.
+        x: column coordinates, shape (n_cols,), strictly monotonic. Defaults to
+            ``0..n_cols-1`` (column index, as in ``plot_image``).
+        y: row coordinates, shape (n_rows,), strictly monotonic. Defaults to
+            ``0..n_rows-1``.
+        levels: number of levels (matplotlib picks round values inside the data
+            range) or the explicit level values, increasing.
+        filled: draw filled bands between levels instead of lines.
+        cmap: matplotlib colormap name; each level/band gets the same colour on
+            every backend.
+        colorbar: add a colorbar — ``True`` / ``str`` / ``ColorbarSpec``.
+        ax: axes to plot on (created if None).
+        spec: plot specification.
+        **overrides: styling forwarded to the active backend renderer.
+
+    Returns:
+        (fig, ax): backend figure and axes handles.
+
+    Raises:
+        BehavizDataError: if ``z`` is not 2-D (at least 2x2), ``x``/``y`` do not
+            match its shape or are not strictly monotonic, or ``levels`` is not
+            increasing.
+
+    Example:
+        >>> bv.plot_contour(density, x=xgrid, y=ygrid, filled=True, colorbar="density")
+    """
+    n_rows, n_cols = z.shape
+    if n_rows < 2 or n_cols < 2:
+        raise data_error("plot_contour", "`z` needs at least 2 rows and 2 columns.", details={"z": z})
+    for name, coords, n in (("x", x, n_cols), ("y", y, n_rows)):
+        if coords is None:
+            continue
+        steps = np.diff(coords)
+        if len(coords) != n or not np.all(np.isfinite(coords)) or not (np.all(steps > 0) or np.all(steps < 0)):
+            raise data_error(
+                "plot_contour",
+                f"`{name}` must hold {n} finite, strictly monotonic coordinates (one per {'column' if name == 'x' else 'row'} of `z`).",
+                details={name: coords},
+            )
+    if not np.isscalar(levels):
+        levels = np.asarray(levels, dtype=float)
+        if levels.ndim != 1 or len(levels) < (2 if filled else 1) or np.any(np.diff(levels) <= 0):
+            raise data_error("plot_contour", "`levels` must be increasing values.", details={"levels": levels})
+    x = np.arange(n_cols) if x is None else x.astype(float)
+    y = np.arange(n_rows) if y is None else y.astype(float)
+
+    r = get_renderer()
+    mappable = r.contour(ax, x, y, z.astype(float), levels=levels, filled=filled, cmap=cmap, **overrides)
+
+    if colorbar:
+        r.colorbar(ax, mappable, ColorbarSpec.coerce(colorbar))
     return ax

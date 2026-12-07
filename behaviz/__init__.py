@@ -20,6 +20,7 @@ from behaviz.core.core import (
     plot_fill_between,
     plot_pie,
     plot_hexbin,
+    plot_contour,
 )
 
 from behaviz.core.auxiliary import plot_pval, plot_text
@@ -87,6 +88,7 @@ __all__ = [
     "plot_fill_between",
     "plot_pie",
     "plot_hexbin",
+    "plot_contour",
     "plot_distribution",
     "plot_pval",
     "plot_text",

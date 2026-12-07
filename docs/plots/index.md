@@ -24,6 +24,7 @@ share the same conventions:
 | `plot_hexbin` | 2D density hexbins | [Distributions](distribution.md) |
 | `plot_pie` | pie chart | [Distributions](distribution.md) |
 | `plot_image` | heatmap / image + colorbar | [2D & images](twod.md) |
+| `plot_contour` | contour lines / filled bands of a 2-D grid | [Basic](basic.md#contour) |
 | `plot_vertical` | vertical reference lines | [Annotations](annotation.md) |
 | `plot_horizontal` | horizontal reference lines | [Annotations](annotation.md) |
 | `plot_pval` | significance bracket | [Annotations](annotation.md) |

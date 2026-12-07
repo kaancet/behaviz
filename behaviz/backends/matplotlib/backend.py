@@ -391,6 +391,12 @@ class MatplotlibRenderer(Renderer):
     def hexbin(self, ax, x, y, gridsize=30, cmap="viridis", **kwargs):
         return self._call(ax, "hexbin", x, y, gridsize=gridsize, cmap=cmap, **kwargs)
 
+    def contour(self, ax, x, y, z, levels=10, filled=False, cmap="viridis", **kwargs):
+        call_kw, post_kw = self._ovr.route("contour", kwargs)
+        cs = (ax.contourf if filled else ax.contour)(x, y, z, levels=levels, cmap=cmap, **call_kw)
+        self._ovr.apply_post(cs, post_kw)
+        return cs
+
     def sankey(self, ax, layout, **kwargs):
         self._draw_flows(ax, layout, **kwargs)
 

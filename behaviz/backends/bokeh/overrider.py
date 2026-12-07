@@ -125,6 +125,7 @@ def _build_call_kwargs_table() -> dict[PlotType, set[str]]:
         VArea,
         Wedge,
         HexTile,
+        MultiPolygons,
     )
 
     _glyph_map: dict[PlotType, type] = {
@@ -157,6 +158,8 @@ def _build_call_kwargs_table() -> dict[PlotType, set[str]]:
         # Composite flow plots draw a precomputed layout directly (no single glyph),
     # so they route no call-kwargs — but must be present for registry validation.
     table["sankey"] = set()
+    # contour() takes the line_/fill_/hatch_ visuals of its polygons and lines.
+    table["contour"] = {p for p in MultiPolygons().properties() if p.startswith(("line_", "fill_", "hatch_"))}
     table["alluvial"] = set()
 
     return table
@@ -217,8 +220,12 @@ class BokehOverrider(Overrider):
 
         if result is None:
             return []
+        from bokeh.models import ContourRenderer
+
         if isinstance(result, GlyphRenderer):
             return [result]
+        if isinstance(result, ContourRenderer):
+            return [result.fill_renderer, result.line_renderer]
         if isinstance(result, (list, tuple)):
             out = []
             for item in result:

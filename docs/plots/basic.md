@@ -171,3 +171,19 @@ fig, ax = bv.plot_hexbin(px, py, gridsize=25, cmap="viridis", colorbar="count")
 ```
 
 ![quickstart_example](../res/hexbin.png)
+
+## Contour
+
+Contour lines (or `filled=True` bands) of a 2-D grid. `z[i, j]` is the value at `(x[j], y[i])`;
+without `x`/`y` the coordinates are the column/row indices, as in `plot_image`. `levels` is a
+count (matplotlib picks round values) or explicit increasing values, and both backends draw the
+same levels in the same colours:
+
+```python
+x, y = np.linspace(-2, 2, 60), np.linspace(-1, 1, 40)
+X, Y = np.meshgrid(x, y)
+fig, ax = bv.plot_contour(np.exp(-X**2 - 2 * Y**2), x=x, y=y, levels=8, filled=True, colorbar="density")
+```
+
+Bands include their upper level, and the lowest band also includes its lower level. NaN cells are
+left as gaps. On bokeh, contours on a `"bilog"` axis raise `NotImplementedError`.

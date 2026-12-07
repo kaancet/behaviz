@@ -977,18 +977,22 @@ class BokehRenderer(Renderer):
         import warnings
         from bokeh.models import ColorBar, FixedTicker, PrintfTickFormatter
 
-        mapper = self._color_mapper_of(mappable)
-        if mapper is None:
-            warnings.warn("No colour mapper found on the glyph; skipping bokeh colorbar.", stacklevel=2)
-            return None
+        from bokeh.models import ContourRenderer
 
         _loc = {"top": "above", "bottom": "below", "right": "right", "left": "left"}
-        cbar = ColorBar(
-            color_mapper=mapper,
+        style = dict(
             title=cbar_spec.label,
             title_text_font_size=f"{cbar_spec.fontsize}pt",
             major_label_text_font_size=f"{cbar_spec.fontsize}pt",
         )
+        if isinstance(mappable, ContourRenderer):
+            cbar = mappable.construct_color_bar(**style)
+        else:
+            mapper = self._color_mapper_of(mappable)
+            if mapper is None:
+                warnings.warn("No colour mapper found on the glyph; skipping bokeh colorbar.", stacklevel=2)
+                return None
+            cbar = ColorBar(color_mapper=mapper, **style)
         if cbar_spec.ticks is not None:
             cbar.ticker = FixedTicker(ticks=list(cbar_spec.ticks))
         if cbar_spec.tick_fmt:
@@ -1066,6 +1070,31 @@ class BokehRenderer(Renderer):
             fill_color=mapper,
             line_color=None,
         )
+
+    def contour(self, ax, x, y, z, levels=10, filled=False, cmap="viridis", **kwargs):
+        """Contour lines/bands via bokeh's ``contour``. matplotlib picks the levels
+        and colours, so both backends draw the same levels in the same colours."""
+        from matplotlib.colors import to_hex
+        from matplotlib.figure import Figure
+
+        # levels + colours only: this Figure is never shown or registered with pyplot
+        cs = (Figure().subplots().contourf if filled else Figure().subplots().contour)(
+            x, y, z, levels=levels, cmap=cmap
+        )
+        colors = [to_hex(c, keep_alpha=True) for c in cs.to_rgba(cs.cvalues)]
+        style = {"fill_color": colors, "line_color": None} if filled else {"fill_color": None, "line_color": colors}
+        levels = [float(v) for v in cs.levels]
+        # Bands are (lower, upper]; like matplotlib, close the lowest band at the
+        # bottom when the data minimum sits exactly on it, so those cells are filled.
+        draw_levels = [levels[0] - 1, *levels[1:]] if filled and cs.zmin == levels[0] else levels
+        call_kw, post_kw = self._ovr.route("contour", kwargs)
+        renderer = ax.contour(x, y, np.ma.masked_invalid(z), levels=draw_levels, **{**style, **call_kw})
+        if draw_levels is not levels:  # report the real levels (colorbar, data)
+            renderer.levels = levels
+            src = renderer.fill_renderer.data_source
+            src.data = {**src.data, "lower_levels": np.where(src.data["lower_levels"] == draw_levels[0], levels[0], src.data["lower_levels"])}
+        self._ovr.apply_post(renderer, post_kw)
+        return renderer
 
     def sankey(self, ax, layout, **kwargs):
         self._draw_flows(ax, layout, **kwargs)
