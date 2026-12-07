@@ -2,6 +2,16 @@
 
 One idea behind behaviz is to give flexibility and freedom to create composite plots using the provided primitives. That's why every primitive outputs a figure and an axes object, so it can be used with others and if needed directly modified with the selected backends' built-in methods (e.g. ```ax.set_xlim()``` for matplotlib).
 
+## Regression
+
+Scatter with a least-squares polynomial fit (`order=`) and the `ci`% confidence band of the
+fitted mean (`ci=None` for no band). The line spans min(x) to max(x) only; `hue=` fits each
+series separately. Style parts with `scatter_` / `line_` / `band_` prefixes:
+
+```python
+fig, ax = bv.plot_regression("rt", "accuracy", data=df, order=2, band_alpha=0.3)
+```
+
 ## Building your own plots
 
 We will build a boxplot as an example. First, set a spec that you want to use (optional)

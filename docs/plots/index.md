@@ -25,6 +25,7 @@ share the same conventions:
 | `plot_pie` | pie chart | [Distributions](distribution.md) |
 | `plot_image` | heatmap / image + colorbar | [2D & images](twod.md) |
 | `plot_contour` | contour lines / filled bands of a 2-D grid | [Basic](basic.md#contour) |
+| `plot_regression` | scatter + least-squares fit + confidence band | [Composite](composite.md#regression) |
 | `plot_vertical` | vertical reference lines | [Annotations](annotation.md) |
 | `plot_horizontal` | horizontal reference lines | [Annotations](annotation.md) |
 | `plot_pval` | significance bracket | [Annotations](annotation.md) |

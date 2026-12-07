@@ -162,3 +162,45 @@ class TestSplitStyles:
         _, ax = _lollipop(x, y, color="red")  # would TypeError before
         np.testing.assert_allclose(ax.patches[0].get_facecolor()[:3], (1, 0, 0), atol=0.01)
         np.testing.assert_allclose(ax.collections[0].get_facecolor()[0][:3], (1, 0, 0), atol=0.01)
+
+
+# ── plot_regression ─────────────────────────────────────────────────────────
+def _drawn_regression(ax, backend):
+    """(scatter xy, line xy, band (lower, upper)) as drawn."""
+    if backend == "matplotlib":
+        v = ax.collections[1].get_paths()[0].vertices
+        n = (len(v) - 3) // 2  # start, x forward on y1, end, x back on y2, close
+        return ax.collections[0].get_offsets().data, ax.lines[0].get_xydata(), (v[1 : n + 1, 1], v[n + 2 : 2 * n + 2, 1][::-1])
+    d = {type(r.glyph).__name__: r.data_source.data for r in ax.renderers}
+    return (
+        np.column_stack([d["Scatter"]["x"], d["Scatter"]["y"]]),
+        np.column_stack([d["Line"]["x"], d["Line"]["y"]]),
+        (np.asarray(d["VArea"]["y1"]), np.asarray(d["VArea"]["y2"])),
+    )
+
+
+@pytest.mark.parametrize("backend", ["matplotlib", "bokeh"])
+def test_regression_draws_points_fit_and_textbook_band(backend):
+    from scipy import stats
+
+    rng = np.random.default_rng(1)
+    x = np.repeat(np.arange(-5.0, 15.0), 3)  # repeated x values
+    y = 2.5 * x + rng.normal(0, 4, x.size) - 20
+    set_renderer(backend)
+    _, ax = bv.plot_regression(x, y)
+    pts, line, (lo, hi) = _drawn_regression(ax, backend)
+
+    lr = stats.linregress(x, y)
+    xs = np.linspace(x.min(), x.max(), 100)
+    yhat = lr.intercept + lr.slope * xs
+    s = np.sqrt(np.sum((y - lr.intercept - lr.slope * x) ** 2) / (x.size - 2))
+    half = stats.t.ppf(0.975, x.size - 2) * s * np.sqrt(1 / x.size + (xs - x.mean()) ** 2 / np.sum((x - x.mean()) ** 2))
+    assert np.array_equal(pts, np.column_stack([x, y]))
+    assert np.allclose(line, np.column_stack([xs, yhat]))
+    assert np.allclose(lo, yhat - half) and np.allclose(hi, yhat + half)
+
+
+@pytest.mark.parametrize("bad", [dict(x=[1.0, 2, np.nan, 4], y=[1.0, 2, 3, 4]), dict(x=[1.0, 1, 2, 2], y=[1.0, 2, 3, 4]), dict(x=[1.0, 2, 3, 4], y=[1.0, 2, 3, 5], ci=100)])
+def test_regression_rejects_bad_input(bad):
+    with pytest.raises(bv.BehavizDataError):
+        bv.plot_regression(**bad)
