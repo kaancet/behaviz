@@ -1096,6 +1096,8 @@ class BokehRenderer(Renderer):
         draw_levels = [levels[0] - 1, *levels[1:]] if filled and cs.zmin == levels[0] else levels
         label = kwargs.pop("label", kwargs.pop("legend_label", None))
         call_kw, post_kw = self._ovr.route("contour", kwargs)
+        if not filled:  # line contours have no fill on either backend
+            call_kw = {k: v for k, v in call_kw.items() if not k.startswith(("fill_", "hatch_"))}
         renderer = ax.contour(x, y, np.ma.masked_invalid(z), levels=draw_levels, **{**style, **call_kw})
         if draw_levels is not levels:  # report the real levels (colorbar, data)
             renderer.levels = levels
