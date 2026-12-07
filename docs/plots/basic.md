@@ -187,3 +187,4 @@ fig, ax = bv.plot_contour(np.exp(-X**2 - 2 * Y**2), x=x, y=y, levels=8, filled=T
 
 Bands include their upper level, and the lowest band also includes its lower level. NaN cells are
 left as gaps. On bokeh, contours on a `"bilog"` axis raise `NotImplementedError`.
+`color=` draws every level in one colour; `label=` adds a legend entry (contour lines only).

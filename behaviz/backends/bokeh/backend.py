@@ -1089,6 +1089,7 @@ class BokehRenderer(Renderer):
         # Bands are (lower, upper]; like matplotlib, close the lowest band at the
         # bottom when the data minimum sits exactly on it, so those cells are filled.
         draw_levels = [levels[0] - 1, *levels[1:]] if filled and cs.zmin == levels[0] else levels
+        label = kwargs.pop("label", kwargs.pop("legend_label", None))
         call_kw, post_kw = self._ovr.route("contour", kwargs)
         renderer = ax.contour(x, y, np.ma.masked_invalid(z), levels=draw_levels, **{**style, **call_kw})
         if draw_levels is not levels:  # report the real levels (colorbar, data)
@@ -1096,6 +1097,14 @@ class BokehRenderer(Renderer):
             src = renderer.fill_renderer.data_source
             src.data = {**src.data, "lower_levels": np.where(src.data["lower_levels"] == draw_levels[0], levels[0], src.data["lower_levels"])}
         self._ovr.apply_post(renderer, post_kw)
+        if label is not None:  # contour() takes no legend_label: add the entry by hand
+            from bokeh.models import Legend, LegendItem
+
+            item = LegendItem(label=label, renderers=[renderer.line_renderer], index=0)
+            if ax.legend:
+                ax.legend[0].items.append(item)
+            else:
+                ax.add_layout(Legend(items=[item]))
         return renderer
 
     def sankey(self, ax, layout, **kwargs):

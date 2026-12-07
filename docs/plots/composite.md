@@ -23,6 +23,28 @@ Sorted samples against the matching quantiles of a distribution (`scipy.stats.pr
 fig, ax = bv.plot_qq(residuals, dist="norm", line="fit")
 ```
 
+## 2-D histogram
+
+The 2-D distribution of `(x, y)` points, three ways:
+
+- `kind="hist"`: counts in `bins` equal-width rectangles spanning the data (`np.histogram2d`;
+  the last bin includes its right edge). `bins` is an int or `(nx, ny)`.
+- `kind="hex"`: counts in hexagons, `bins` hexagons across x.
+- `kind="kde"`: Gaussian KDE density as filled contours, on a grid reaching 3 bandwidths past
+  the data. `levels` and `bw_method` tune it.
+
+`"hist"` and `"hex"` need linear axes and raise otherwise.
+
+`hue=` / `group=` (or a single `color=`) work with `kind="kde"` only: each group is drawn as
+contour lines in its own colour, so groups don't cover each other. Each group's density is its
+own (it integrates to 1 whatever the group's size) with its own levels, so lines are not
+comparable in height across groups. `"hist"` / `"hex"` raise, as overlaid groups would hide
+each other.
+
+```python
+fig, ax = bv.plot_hist2d("rt", "accuracy", data=df, kind="kde", colorbar="density")
+```
+
 ## Building your own plots
 
 We will build a boxplot as an example. First, set a spec that you want to use (optional)

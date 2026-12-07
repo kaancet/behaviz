@@ -392,9 +392,12 @@ class MatplotlibRenderer(Renderer):
         return self._call(ax, "hexbin", x, y, gridsize=gridsize, cmap=cmap, **kwargs)
 
     def contour(self, ax, x, y, z, levels=10, filled=False, cmap="viridis", **kwargs):
+        label = kwargs.pop("label", kwargs.pop("legend_label", None))
         call_kw, post_kw = self._ovr.route("contour", kwargs)
         cs = (ax.contourf if filled else ax.contour)(x, y, z, levels=levels, cmap=cmap, **call_kw)
         self._ovr.apply_post(cs, post_kw)
+        if label is not None:  # legends can't draw a ContourSet: an empty line in its style stands in
+            ax.plot([], [], color=cs.get_edgecolor()[0], linewidth=cs.get_linewidth()[0], label=label)
         return cs
 
     def sankey(self, ax, layout, **kwargs):

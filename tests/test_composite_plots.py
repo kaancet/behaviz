@@ -237,3 +237,126 @@ def test_qq_points_are_filliben_quantiles_and_fit_line(backend):
 def test_qq_rejects_bad_input(bad):
     with pytest.raises(bv.BehavizDataError):
         bv.plot_qq(**bad)
+
+
+# ── plot_hist2d ─────────────────────────────────────────────────────────────
+def _hist2d_points():
+    rng = np.random.default_rng(0)
+    x = np.r_[rng.normal(0, 2, 300), [5.0, 5.0]]  # repeated points, max on the last edge
+    y = np.r_[0.5 * x[:300] + rng.normal(-10, 1, 300), [-3.0, -3.0]]
+    return x, y
+
+
+@pytest.mark.parametrize("backend", ["matplotlib", "bokeh"])
+def test_hist2d_hist_cells_hold_hand_counted_bins(backend):
+    x, y = _hist2d_points()
+    nx, ny = 7, 13
+    xe, ye = np.linspace(x.min(), x.max(), nx + 1), np.linspace(y.min(), y.max(), ny + 1)
+    want = np.zeros((ny, nx), int)
+    for px, py in zip(x, y):  # [lo, hi) bins, last one closed
+        want[min(np.searchsorted(ye, py, "right") - 1, ny - 1), min(np.searchsorted(xe, px, "right") - 1, nx - 1)] += 1
+
+    set_renderer(backend)
+    _, ax = bv.plot_hist2d(x, y, kind="hist", bins=(nx, ny))
+    got = np.zeros((ny, nx))
+    for j, i in np.ndindex(ny, nx):
+        cx, cy = (xe[i] + xe[i + 1]) / 2, (ye[j] + ye[j + 1]) / 2
+        if backend == "matplotlib":
+            ax.figure.canvas.draw()
+            dx, dy = ax.transData.transform((cx, cy))
+            got[j, i] = ax.images[0].get_cursor_data(type("E", (), {"x": dx, "y": dy, "inaxes": ax})())
+        else:
+            g = ax.renderers[0]
+            img = np.asarray(g.data_source.data["image"][0])
+            got[j, i] = img[int((cy - g.glyph.y) / g.glyph.dh * ny), int((cx - g.glyph.x) / g.glyph.dw * nx)]
+    assert np.array_equal(got, want) and got.sum() == x.size
+
+
+def test_hist2d_hex_counts_match_across_backends():
+    x, y = _hist2d_points()
+    _, ax = bv.plot_hist2d(x, y, kind="hex", bins=15)
+    mpl = np.asarray(ax.collections[0].get_array())
+    set_renderer("bokeh")
+    _, fig = bv.plot_hist2d(x, y, kind="hex", bins=15)
+    bk = np.asarray(fig.renderers[0].data_source.data["c"])
+    assert mpl.sum() == bk.sum() == x.size
+    assert np.array_equal(np.sort(mpl[mpl > 0]), np.sort(bk[bk > 0]))
+
+
+def test_hist2d_kde_levels_cover_density_and_grid_extent():
+    from scipy.stats import gaussian_kde
+
+    x, y = _hist2d_points()
+    kde = gaussian_kde(np.vstack([x, y]))
+    bw = np.sqrt(np.diag(kde.covariance))
+    _, ax = bv.plot_hist2d(x, y, kind="kde")
+    cs = ax.collections[0]
+    pts = np.vstack([p.vertices for p in cs.get_paths()])
+    assert np.isclose(pts[:, 0].min(), x.min() - 3 * bw[0]) and np.isclose(pts[:, 1].max(), y.max() + 3 * bw[1])
+    assert cs.levels[0] <= cs.zmin and cs.levels[-1] >= cs.zmax
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        dict(kind="box"),
+        dict(bins=0),
+        dict(kind="hex", bins=(5, 5)),
+        dict(spec=bv.PlotSpec(x=bv.AxisSpec(scale="log"))),
+    ],
+)
+def test_hist2d_rejects_bad_input(bad):
+    x, y = _hist2d_points()
+    with pytest.raises(bv.BehavizDataError):
+        bv.plot_hist2d(np.abs(x) + 1, y, **bad)
+
+
+@pytest.mark.parametrize("backend", ["matplotlib", "bokeh"])
+def test_hist2d_kde_hue_draws_each_groups_own_density_as_coloured_lines(backend):
+    from matplotlib.colors import to_hex
+    from scipy.interpolate import RegularGridInterpolator
+    from scipy.stats import gaussian_kde
+
+    rng = np.random.default_rng(0)
+    x = np.r_[rng.normal(0, 1, 200), rng.normal(4, 0.5, 50)]
+    y = np.r_[rng.normal(0, 1, 200), rng.normal(3, 0.5, 50)]
+    g = np.r_[["a"] * 200, ["b"] * 50]
+    set_renderer(backend)
+    _, ax = bv.plot_hist2d(x, y, kind="kde", hue=g)
+    if backend == "matplotlib":
+        ax.figure.canvas.draw()
+        drawn = [(list(cs.levels), {to_hex(c) for c in cs.get_edgecolor()}, [p.vertices for p in cs.get_paths()]) for cs in ax.collections]
+        legend = [t.get_text() for t in ax.get_legend().get_texts()]
+    else:
+        drawn = []
+        for r in ax.renderers:
+            d = r.line_renderer.data_source.data
+            verts = [np.column_stack([np.asarray(a, float), np.asarray(b, float)]) for a, b in zip(d["xs"], d["ys"])]
+            drawn.append((list(r.levels), {to_hex(r.line_renderer.glyph.line_color)}, [v[~np.isnan(v[:, 0])] for v in verts]))
+        legend = [i.label.value for i in ax.legend[0].items]
+
+    assert legend == ["a", "b"] and len(drawn) == 2
+    assert len(drawn[0][1]) == len(drawn[1][1]) == 1 and drawn[0][1] != drawn[1][1]  # one colour per group
+    for (levels, _, verts), cat in zip(drawn, "ab"):
+        m = g == cat
+        kde = gaussian_kde(np.vstack([x[m], y[m]]))
+        bw = np.sqrt(np.diag(kde.covariance))
+        gx = np.linspace(x[m].min() - 3 * bw[0], x[m].max() + 3 * bw[0], 100)
+        gy = np.linspace(y[m].min() - 3 * bw[1], y[m].max() + 3 * bw[1], 100)
+        X, Y = np.meshgrid(gx, gy)
+        interp = RegularGridInterpolator((gy, gx), kde(np.vstack([X.ravel(), Y.ravel()])).reshape(X.shape))
+        for lv, v in zip(levels, verts):
+            if len(v):
+                assert np.allclose(interp(v[:, ::-1]), lv, atol=1e-12)
+
+
+@pytest.mark.parametrize("kind", ["hist", "hex"])
+def test_hist2d_hist_and_hex_reject_hue(kind):
+    x, y = _hist2d_points()
+    with pytest.raises(bv.BehavizDataError):
+        bv.plot_hist2d(x, y, kind=kind, hue=np.where(x > 0, "a", "b"))
+
+
+def test_contour_label_rejected_on_filled():
+    with pytest.raises(bv.BehavizDataError):
+        bv.plot_contour(np.ones((3, 3)) * np.arange(3), filled=True, label="a")

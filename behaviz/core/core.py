@@ -585,15 +585,17 @@ def plot_contour(
         colorbar: add a colorbar — ``True`` / ``str`` / ``ColorbarSpec``.
         ax: axes to plot on (created if None).
         spec: plot specification.
-        **overrides: styling forwarded to the active backend renderer.
+        **overrides: styling forwarded to the active backend renderer. ``color``
+            draws every level in that one colour; ``label`` adds a legend entry
+            (lines only).
 
     Returns:
         (fig, ax): backend figure and axes handles.
 
     Raises:
         BehavizDataError: if ``z`` is not 2-D (at least 2x2), ``x``/``y`` do not
-            match its shape or are not strictly monotonic, or ``levels`` is not
-            increasing.
+            match its shape or are not strictly monotonic, ``levels`` is not
+            increasing, or ``label`` is given with ``filled=True``.
 
     Example:
         >>> bv.plot_contour(density, x=xgrid, y=ygrid, filled=True, colorbar="density")
@@ -611,6 +613,8 @@ def plot_contour(
                 f"`{name}` must hold {n} finite, strictly monotonic coordinates (one per {'column' if name == 'x' else 'row'} of `z`).",
                 details={name: coords},
             )
+    if filled and ("label" in overrides or "legend_label" in overrides):
+        raise data_error("plot_contour", "`label` (a legend entry) works on contour lines only, not `filled=True`.")
     if not np.isscalar(levels):
         levels = np.asarray(levels, dtype=float)
         if levels.ndim != 1 or len(levels) < (2 if filled else 1) or np.any(np.diff(levels) <= 0):
