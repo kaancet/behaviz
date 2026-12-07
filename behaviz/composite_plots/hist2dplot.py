@@ -106,6 +106,8 @@ def plot_hist2d(
         plot_hexbin(x, y, gridsize=int(nb[0]), cmap=cmap, colorbar=colorbar, ax=ax, spec=spec, **overrides)
     else:
         try:
+            if len(x) < 2:  # scipy raises a raw ValueError for this one
+                raise np.linalg.LinAlgError
             kde = gaussian_kde(np.vstack([x, y]), bw_method=bw_method)
         except np.linalg.LinAlgError:
             raise data_error("plot_hist2d", "kind='kde' needs points that spread in both x and y.") from None
