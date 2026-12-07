@@ -204,3 +204,36 @@ def test_regression_draws_points_fit_and_textbook_band(backend):
 def test_regression_rejects_bad_input(bad):
     with pytest.raises(bv.BehavizDataError):
         bv.plot_regression(**bad)
+
+
+# ── plot_qq ─────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("backend", ["matplotlib", "bokeh"])
+def test_qq_points_are_filliben_quantiles_and_fit_line(backend):
+    from scipy import stats
+
+    rng = np.random.default_rng(3)
+    v = np.r_[rng.normal(-2, 3, 40), [1.0, 1.0, 1.0]]  # unsorted, negative, repeated
+    n = v.size
+    m = (np.arange(1, n + 1) - 0.3175) / (n + 0.365)
+    m[-1] = 0.5 ** (1 / n)
+    m[0] = 1 - m[-1]
+    theoretical, sample = stats.norm.ppf(m), np.sort(v)
+    slope, intercept = np.polyfit(theoretical, sample, 1)
+
+    set_renderer(backend)
+    _, ax = bv.plot_qq(v)
+    if backend == "matplotlib":
+        pts, line = ax.collections[0].get_offsets().data, ax.lines[0].get_xydata()
+    else:
+        d = {type(r.glyph).__name__: r.data_source.data for r in ax.renderers}
+        pts = np.column_stack([d["Scatter"]["x"], d["Scatter"]["y"]])
+        line = np.column_stack([d["Line"]["x"], d["Line"]["y"]])
+    ends = np.array([theoretical[0], theoretical[-1]])
+    assert np.allclose(pts, np.column_stack([theoretical, sample]))
+    assert np.allclose(line, np.column_stack([ends, slope * ends + intercept]))
+
+
+@pytest.mark.parametrize("bad", [dict(values=[1.0, np.nan, 2.0]), dict(values=[1.0]), dict(values=[1.0, 2.0], line="45"), dict(values=[1.0, 2.0], dist="nope")])
+def test_qq_rejects_bad_input(bad):
+    with pytest.raises(bv.BehavizDataError):
+        bv.plot_qq(**bad)

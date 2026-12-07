@@ -12,6 +12,17 @@ series separately. Style parts with `scatter_` / `line_` / `band_` prefixes:
 fig, ax = bv.plot_regression("rt", "accuracy", data=df, order=2, band_alpha=0.3)
 ```
 
+## Q-Q plot
+
+Sorted samples against the matching quantiles of a distribution (`scipy.stats.probplot`).
+`dist` is a `scipy.stats` name or a frozen distribution (`stats.t(df=5)`); `line` is `"fit"`
+(least-squares line through the points), `"identity"` (y = x) or `None`. Style parts with
+`scatter_` / `line_` prefixes:
+
+```python
+fig, ax = bv.plot_qq(residuals, dist="norm", line="fit")
+```
+
 ## Building your own plots
 
 We will build a boxplot as an example. First, set a spec that you want to use (optional)

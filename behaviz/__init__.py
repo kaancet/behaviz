@@ -64,6 +64,7 @@ from behaviz.composite_plots.lollipopplot import plot_lollipop
 from behaviz.composite_plots.parallelplot import plot_parallel
 from behaviz.composite_plots.raincloudplot import plot_raincloud
 from behaviz.composite_plots.regressionplot import plot_regression
+from behaviz.composite_plots.qqplot import plot_qq
 from behaviz.composite_plots.ridgeplot import plot_ridge
 
 # Visual manipulations
@@ -103,6 +104,7 @@ __all__ = [
     "plot_parallel",
     "plot_raincloud",
     "plot_regression",
+    "plot_qq",
     "plot_ridge",
     "split_styles",
     # errors
