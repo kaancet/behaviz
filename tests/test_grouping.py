@@ -269,3 +269,17 @@ class TestIsolation:
         # palette with no group/hue is dropped, not forwarded to the backend
         fig, ax = bv.plot_line([0, 1, 2], [1, 2, 3], palette=["#111"])
         assert len(ax.lines) == 1
+
+
+# BUG #16: points with a NaN hue/group are left out, with a warning (not silently).
+@pytest.mark.parametrize("backend", ["matplotlib", "bokeh"])
+@pytest.mark.parametrize("key", ["hue", "group"])
+def test_nan_category_is_skipped_with_warning(backend, key):
+    bv.set_renderer(backend)
+    with pytest.warns(UserWarning, match="2 of 4 points have a NaN"):
+        _, ax = bv.plot_scatter([0, 1, 2, 3], [5, 6, 7, 8], **{key: np.array([1.0, np.nan, 2.0, np.nan])})
+    if backend == "matplotlib":
+        pts = sorted(tuple(map(float, p)) for c in ax.collections for p in c.get_offsets())
+    else:
+        pts = sorted((float(a), float(b)) for r in ax.renderers for a, b in zip(r.data_source.data["x"], r.data_source.data["y"]))
+    assert pts == [(0, 5), (2, 7)]

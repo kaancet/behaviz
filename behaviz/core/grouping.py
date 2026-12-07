@@ -13,6 +13,7 @@ operates on clean arrays. It slices the row-aligned channels per series, injects
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import Any, Sequence
 
@@ -27,6 +28,19 @@ from ..manipulations.dodger import get_dodge
 _DODGE_TOTAL_WIDTH = 0.8
 # Group-only series (no hue) share one colour so they read as one family.
 _GROUP_COLOR = categorical_palette(1)[0]
+# NaN != NaN, so every NaN category value maps to this one object: one "nan" series.
+_NAN = float("nan")
+
+
+def _is_nan(v: Any) -> bool:
+    return isinstance(v, float) and v != v
+
+
+def _matches(values: np.ndarray, cat: Any) -> np.ndarray:
+    """Rows of ``values`` equal to ``cat`` (NaN matches NaN)."""
+    if _is_nan(cat):
+        return np.array([_is_nan(v) for v in values.tolist()], dtype=bool)
+    return values == cat
 
 
 @dataclass
@@ -97,10 +111,11 @@ def _resolve_key(func: str, name: str, value: Any, data: Any) -> np.ndarray:
 def _ordered_unique(values: np.ndarray, order: Sequence | None) -> list:
     """Unique category values in first-appearance order, or the given order."""
     if order is not None:
-        return list(order)
+        return [_NAN if _is_nan(v) else v for v in order]
     seen: dict = {}
     for v in values.tolist():
-        seen.setdefault(v, None)
+        if not _is_nan(v):  # NaN rows are left out (build_series warns)
+            seen.setdefault(v, None)
     return list(seen)
 
 
@@ -200,6 +215,15 @@ def build_series(
     group_cats = _ordered_unique(group_vals, gspec.group_order) if group_vals is not None else None
     color_map = resolve_palette(hue_cats, gspec.palette) if hue_cats is not None else None
 
+    # NaN never equals a category, so those rows are not drawn: say so.
+    for name, vals, cats in (("group", group_vals, group_cats), ("hue", hue_vals, hue_cats)):
+        n_nan = 0 if vals is None or any(_is_nan(c) for c in cats) else int(_matches(vals, _NAN).sum())
+        if n_nan:
+            warnings.warn(
+                f"{func}: {n_nan} of {n} points have a NaN `{name}=` value and are not drawn.",
+                stacklevel=3,
+            )
+
     if gspec.dodge is not None and mode != "dodge":
         raise data_error(
             func,
@@ -234,9 +258,9 @@ def build_series(
         for hcat in h_iter:
             mask = np.ones(n, dtype=bool)
             if group_vals is not None:
-                mask &= group_vals == gcat
+                mask &= _matches(group_vals, gcat)
             if hue_vals is not None:
-                mask &= hue_vals == hcat
+                mask &= _matches(hue_vals, hcat)
             if not mask.any():
                 continue
 
