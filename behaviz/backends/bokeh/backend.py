@@ -38,6 +38,7 @@ from behaviz.backends.bokeh.bilog_scale import sync_bilog_data, apply_bilog_axes
 
 # Names the auto range and tickers set by the decade snap, so a later call can undo it.
 _LOG_SNAP = "behaviz-log-snap"
+_IMAGE_BACKWARDS = "behaviz-image-backwards-"
 
 
 def _scale_type(scale: str) -> str:
@@ -620,15 +621,21 @@ class BokehRenderer(Renderer):
 
         # Axis inversion (None: leave as is). DataRange1d (auto) flips via .flipped; set
         # bounds (lim, decade snap) by their order, and they may be bilog-transformed.
+        # "Normal" is ascending, except that an image drawn with a backwards extent
+        # runs its axis backwards (as matplotlib's imshow does); a lim overrides that.
         for dim, asp in (("x", spec.x), ("y", spec.y)):
             if asp.invert is None:
                 continue
+            backwards = not asp.lim and any(
+                _IMAGE_BACKWARDS + dim in r.tags for f in self.linked_axes(fig, dim) for r in f.renderers
+            )
+            invert = asp.invert != backwards
             rng = getattr(fig, f"{dim}_range")
             if isinstance(rng, Range1d) or rng.name == _LOG_SNAP:
                 lo, hi = sorted((rng.start, rng.end))
-                rng.start, rng.end = (hi, lo) if asp.invert else (lo, hi)
+                rng.start, rng.end = (hi, lo) if invert else (lo, hi)
             else:
-                rng.flipped = asp.invert
+                rng.flipped = invert
 
         # Spines → axis lines (+ outline box). Bokeh has no default top/right
         # axis, so the common ["bottom","left"] hides the box and keeps the two
@@ -937,9 +944,18 @@ class BokehRenderer(Renderer):
             raise ValueError(f"The bokeh backend currently supports 2-D scalar images only, got shape {data.shape}.")
 
         h, w = data.shape
-        x0, x1, y0, y1 = (0, w, 0, h) if extent is None else extent
-        # matplotlib origin="upper" puts row 0 at the top; bokeh draws bottom-up.
-        img = data if origin == "lower" else np.flipud(data)
+        # matplotlib's extent semantics: (left, right, bottom, top); column 0 at
+        # `left`, row 0 at `top` ("upper") or `bottom` ("lower"); a backwards
+        # extent runs that axis backwards. Bokeh puts array row 0 at the lowest y
+        # and column 0 at the lowest x, so flip the array to match.
+        left, right, bottom, top = (-0.5, w - 0.5, h - 0.5, -0.5) if extent is None else extent
+        img = data
+        if (origin == "upper") == (top > bottom):
+            img = np.flipud(img)
+        if left > right:
+            img = np.fliplr(img)
+        x0, x1 = sorted((left, right))
+        y0, y1 = sorted((bottom, top))
 
         low = float(np.nanmin(data)) if vmin is None else vmin
         high = float(np.nanmax(data)) if vmax is None else vmax
@@ -948,6 +964,13 @@ class BokehRenderer(Renderer):
         call_kw, post_kw = self._ovr.route("image", kwargs)
         renderer = ax.image(image=[img], x=x0, y=y0, dw=x1 - x0, dh=y1 - y0, color_mapper=mapper, **call_kw)
         self._ovr.apply_post(renderer, post_kw)
+        # Tag backwards dims so apply_axis_spec inverts relative to the image (as imshow does).
+        for dim, backwards in (("x", left > right), ("y", bottom > top)):
+            if backwards:
+                renderer.tags = [*renderer.tags, _IMAGE_BACKWARDS + dim]
+                rng = getattr(ax, f"{dim}_range")
+                if isinstance(rng, DataRange1d):
+                    rng.flipped = True
         return renderer
 
     def colorbar(self, ax, mappable, cbar_spec):

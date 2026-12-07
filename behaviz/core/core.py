@@ -5,6 +5,7 @@ from ..backends.renderer_manager import get_renderer
 from ..backends.renderer import BehavizAxes, BehavizFigure
 from .plot_setup import plot_function
 from .channels import Channel
+from .errors import data_error
 
 from ..spec import PlotSpec, AxisSpec, FigureSpec
 from ..spec.colorbar_spec import ColorbarSpec
@@ -338,8 +339,13 @@ def plot_image(
 
     Args:
         values: 2-D array of scalar values, mapped to colour via ``cmap``.
-        extent: (xmin, xmax, ymin, ymax) placement in data coordinates.
-            Defaults to (0, ncols, 0, nrows).
+        extent: (left, right, bottom, top) outer cell edges in data coordinates,
+            as in matplotlib's ``imshow``. Column 0 sits at ``left``; row 0 at
+            ``top`` ("upper") or ``bottom`` ("lower"). An extent that runs
+            backwards runs that axis backwards. Defaults to cell (row i, col j)
+            centred on (x=j, y=i): ``(-0.5, ncols-0.5, nrows-0.5, -0.5)`` for
+            "upper" (y increases downward), ``(-0.5, ncols-0.5, -0.5, nrows-0.5)``
+            for "lower".
         origin: "upper" (row 0 at top, matplotlib default) or "lower".
         cmap: matplotlib colormap name; converted to a palette on bokeh so the
             same name looks the same on every backend.
@@ -360,6 +366,21 @@ def plot_image(
     Example:
         >>> bv.plot_image(correlation_matrix, cmap="magma", colorbar="r")
     """
+    if origin not in ("upper", "lower"):
+        raise data_error("plot_image", f"`origin` must be 'upper' or 'lower', got {origin!r}.")
+    h, w = np.shape(values)[:2]
+    if extent is None:
+        # Cell (row i, col j) centred on (x=j, y=i); "upper" runs y downward.
+        extent = (-0.5, w - 0.5, h - 0.5, -0.5) if origin == "upper" else (-0.5, w - 0.5, -0.5, h - 0.5)
+    else:
+        extent = tuple(float(v) for v in extent)
+        if len(extent) != 4 or not np.all(np.isfinite(extent)) or extent[0] == extent[1] or extent[2] == extent[3]:
+            raise data_error(
+                "plot_image",
+                "`extent` must be 4 finite numbers (left, right, bottom, top) with left != right and bottom != top.",
+                details={"extent": repr(extent)},
+            )
+
     r = get_renderer()
     mappable = r.image(ax, values, extent=extent, origin=origin, cmap=cmap, vmin=vmin, vmax=vmax, **overrides)
 

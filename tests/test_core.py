@@ -6,6 +6,7 @@ Tests for the core plot functions in behaviz/core/core.py:
 
 import numpy as np
 import pytest
+import behaviz as bv
 from behaviz import BehavizDataError
 import matplotlib.figure
 import matplotlib.pyplot as plt
@@ -126,3 +127,39 @@ class TestPlotErrorbar:
         err = np.array([0.1, 0.1])
         with pytest.raises(BehavizDataError):
             plot_errorbar(x, y, err)
+
+
+# BUG #19: image cells sit at the same data coordinates on both backends.
+@pytest.mark.parametrize("backend", ["matplotlib", "bokeh"])
+@pytest.mark.parametrize("origin", ["upper", "lower"])
+@pytest.mark.parametrize("extent", [None, (1, 4, 1, 4), (4, 1, 4, 1)])
+def test_image_cells_match_imshow_semantics(backend, origin, extent):
+    data = np.arange(6.0).reshape(2, 3)
+    left, right, bottom, top = extent or ((-0.5, 2.5, 1.5, -0.5) if origin == "upper" else (-0.5, 2.5, -0.5, 1.5))
+    bv.set_renderer(backend)
+    try:
+        _, ax = bv.plot_image(data, extent=extent, origin=origin)
+        for i, j in np.ndindex(2, 3):
+            x = left + (j + 0.5) * (right - left) / 3
+            row_from_bottom = i if origin == "lower" else 1 - i
+            y = bottom + (row_from_bottom + 0.5) * (top - bottom) / 2
+            if backend == "matplotlib":
+                ax.figure.canvas.draw()
+                dx, dy = ax.transData.transform((x, y))
+                event = type("E", (), {"x": dx, "y": dy, "inaxes": ax})()
+                got = ax.images[0].get_cursor_data(event)
+                inverted = (ax.xaxis_inverted(), ax.yaxis_inverted())
+            else:
+                g = ax.renderers[0]
+                img = np.asarray(g.data_source.data["image"][0])
+                got = img[int((y - g.glyph.y) / g.glyph.dh * 2), int((x - g.glyph.x) / g.glyph.dw * 3)]
+                inverted = (bool(ax.x_range.flipped), bool(ax.y_range.flipped))
+            assert got == data[i, j], (i, j)
+        assert inverted == (left > right, bottom > top)
+    finally:
+        bv.set_renderer("matplotlib")
+
+
+def test_image_rejects_degenerate_extent():
+    with pytest.raises(BehavizDataError):
+        bv.plot_image(np.ones((2, 2)), extent=(0, 0, 0, 1))
