@@ -14,6 +14,7 @@ from behaviz.core import (
     Channel,
 )
 from behaviz.core.errors import data_error
+from behaviz.backends.hover import fmt_value
 from behaviz.backends.renderer_manager import get_renderer
 from behaviz.spec import PlotSpec, AxisSpec, FigureSpec
 
@@ -121,10 +122,12 @@ def _draw_boxes(
     both = np.r_[pos, pos]
 
     if showbox:
+        # tooltips show the box's range, not its drawn length
+        iqr = {"x" if horizontal else "y": [f"{fmt_value(a)} – {fmt_value(b)}" for a, b in zip(q1, q3)]}
         if horizontal:
-            plot_hbar(pos, q3 - q1, height=width, left=q1, ax=ax, spec=spec, **style["box"])
+            plot_hbar(pos, q3 - q1, height=width, left=q1, ax=ax, spec=spec, _hover_values=iqr, **style["box"])
         else:
-            plot_bar(pos, q3 - q1, width=width, bottom=q1, ax=ax, spec=spec, **style["box"])
+            plot_bar(pos, q3 - q1, width=width, bottom=q1, ax=ax, spec=spec, _hover_values=iqr, **style["box"])
 
     whiskers = segments(both, both, np.r_[q1, q3], np.r_[low, high])
     plot_line(*whiskers, ax=ax, spec=spec, **style["whisker"])
@@ -155,7 +158,8 @@ def _draw_boxes(
             axis="x",
             strength=np.repeat(width, sizes) / 4,
         )
-        plot_scatter(*xy(jittered.x, jittered.y), ax=ax, spec=spec, **style["data"])
+        unjittered = {"y" if horizontal else "x": np.repeat(pos, sizes)}  # tooltips name the box, not the jitter
+        plot_scatter(*xy(jittered.x, jittered.y), ax=ax, spec=spec, _hover_values=unjittered, **style["data"])
 
     return ax
 

@@ -2,66 +2,69 @@ from __future__ import annotations
 
 from typing import Any
 
-from bokeh.models import HoverTool
+from bokeh.models import CustomJSHover, HoverTool
 
-from behaviz.backends.hover import HoverEngine
+from behaviz.backends.hover import DIGITS, HoverEngine
 
+_TEXT = "_hv_text"
+# Field values are HTML-escaped by bokeh; pre keeps the "\n" between rows.
+_TOOLTIP = '<div style="white-space: pre; font-size: 11px">@{%s}</div>' % _TEXT
 
-def _field(glyph: Any, *names: str) -> str | None:
-    """Return the data-source column a glyph property is bound to, if any.
-
-    When a glyph is built from raw arrays (``fig.scatter(x, y)``) Bokeh creates a
-    ColumnDataSource whose columns are named after the glyph properties, and the
-    property holds that column name as a string (sometimes wrapped as
-    ``{"field": "x"}``).  We use those names to build ``@column`` tooltips that
-    snap to real data points.
-    """
-    if glyph is None:
-        return None
-    for n in names:
-        v = getattr(glyph, n, None)
-        if isinstance(v, str):
-            return v
-        if isinstance(v, dict) and "field" in v:
-            return v["field"]
-    return None
+# Same rule as hover.fmt_value, for values only known in the browser (image pixels, cursor).
+_FMT_JS_CODE = f"""
+    const v = Number(value);
+    if (!Number.isFinite(v)) return String(v);
+    if (Number.isInteger(v) && Math.abs(v) < 1e16) return String(v);
+    const a = Math.abs(v);
+    const d = a >= 1 ? Math.max({DIGITS}, Math.floor(Math.log10(a)) + 1) : {DIGITS};
+    return String(Number(v.toPrecision(d)));
+"""
 
 
 class BokehHoverEngine(HoverEngine):
-    """Adds a native Bokeh ``HoverTool`` scoped to the drawn glyph(s).
+    """One ``HoverTool`` per axes and call, reading a precomputed text column.
 
-    This is the most natural fit of the three backends — Bokeh renders to
-    interactive HTML, so hover works out of the box once the tool is attached.
+    Tooltips never read the glyph's geometry columns (``top``, ``y0``, bilog-transformed
+    values…): the text was formatted from the data in Python and stored as ``_hv_text``.
     """
 
-    def attach(self, fig, result: Any, x, y, opts: dict | None = None) -> None:
-        renderers = result if isinstance(result, (list, tuple)) else [result]
-        renderers = [r for r in renderers if r is not None]
-        if not renderers:
-            return
+    def attach(self, target, candidates: list, texts: list[list[str]], labels: tuple[str, str]) -> None:
+        snap, follow = [], []
+        for c, t in zip(candidates, texts):
+            if c.kind == "image":
+                self._image(target, c.renderers, labels)
+                continue
+            if c.kind == "pie":  # one renderer (one row) per wedge
+                for r, text in zip(c.renderers, t):
+                    r.data_source.data = {**r.data_source.data, _TEXT: [text]}
+                follow += c.renderers
+                continue
+            for r in c.renderers:
+                ds = r.data_source
+                n = len(next(iter(ds.data.values()))) if ds.data else 0
+                if n != len(t):
+                    raise RuntimeError(f"hover: {c.kind} glyph has {n} rows but {len(t)} tooltip texts.")
+                ds.data = {**ds.data, _TEXT: t}
+            snap += c.renderers
+        for renderers, policy in ((snap, "snap_to_data"), (follow, "follow_mouse")):
+            if renderers:
+                target.add_tools(HoverTool(renderers=renderers, tooltips=_TOOLTIP, mode="mouse", point_policy=policy))
 
-        opts = opts or {}
-        labels = opts.get("labels") or ("x", "y")
-        xlabel, ylabel = labels[0], labels[1]
-
-        custom = opts.get("format")
-        if custom:
-            tooltips: Any = custom
-            point_policy = "snap_to_data"
-        else:
-            glyph = getattr(renderers[0], "glyph", None)
-            xf = _field(glyph, "x", "x0")
-            yf = _field(glyph, "y", "top", "y0")
-            if xf and yf:
-                # Snap to the actual data values of the nearest point.
-                xref, yref = "@{%s}{0.00}" % xf, "@{%s}{0.00}" % yf
-                point_policy = "snap_to_data"
-            else:
-                # Fall back to the cursor position in data coordinates.
-                xref, yref = "$x{0.00}", "$y{0.00}"
-                point_policy = "follow_mouse"
-            tooltips = [(xlabel, xref), (ylabel, yref)]
-
-        hover = HoverTool(renderers=renderers, tooltips=tooltips, mode="mouse")
-        hover.point_policy = point_policy
-        fig.add_tools(hover)
+    @staticmethod
+    def _image(target: Any, renderers: list, labels: tuple[str, str]) -> None:
+        xl, yl = labels
+        for r in renderers:
+            g, (h, w) = r.glyph, r.data_source.data["image"][0].shape
+            # cursor -> centre of the pixel under it, so x/y name the cell, not the mouse position
+            snap = "value = lo + (Math.min(Math.max(Math.floor((value - lo) / size * n), 0), n - 1) + 0.5) * size / n;"
+            fx = CustomJSHover(args=dict(lo=g.x, size=g.dw, n=w), code=snap + _FMT_JS_CODE)
+            fy = CustomJSHover(args=dict(lo=g.y, size=g.dh, n=h), code=snap + _FMT_JS_CODE)
+            fv = CustomJSHover(code=_FMT_JS_CODE)  # a model belongs to one document: one per tool
+            target.add_tools(
+                HoverTool(
+                    renderers=[r],
+                    tooltips=[(xl, "$x{custom}"), (yl, "$y{custom}"), ("value", "@image{custom}")],
+                    formatters={"$x": fx, "$y": fy, "@image": fv},
+                    point_policy="follow_mouse",
+                )
+            )

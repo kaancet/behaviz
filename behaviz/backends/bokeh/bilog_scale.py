@@ -24,7 +24,6 @@ from bokeh.models import (
     ContourRenderer,
     DataRange1d,
     FixedTicker,
-    HoverTool,
     LogTickFormatter,
     LogTicker,
     Range1d,
@@ -74,19 +73,6 @@ def _scan(fig, dim: str):
     return cols, skipped
 
 
-def _retarget_hover(fig, fields, to_raw: bool) -> None:
-    """Point ``@{col}`` tooltips at the raw column (or back), so hover shows real values."""
-    for tool in fig.tools:
-        if not isinstance(tool, HoverTool) or not tool.tooltips:
-            continue
-        for f in fields:
-            old, new = "@{%s}" % f, "@{%s%s}" % (f, _RAW)
-            if not to_raw:
-                old, new = new, old
-            tt = tool.tooltips
-            tool.tooltips = tt.replace(old, new) if isinstance(tt, str) else [(k, v.replace(old, new)) for k, v in tt]
-
-
 def sync_bilog_data(fig, spec) -> None:
     """Phase 1: glyph data = ``bilog(raw)`` on bilog axes, raw everywhere else."""
     for asp, dim, axis in ((spec.x, "x", fig.xaxis[0]), (spec.y, "y", fig.yaxis[0])):
@@ -95,7 +81,6 @@ def sync_bilog_data(fig, spec) -> None:
             # ponytail: contour data is nested ragged arrays; transform them if bilog contours are needed
             raise NotImplementedError(f"bokeh: contours on a bilog {dim}-axis are not supported; use matplotlib.")
         cols, skipped = _scan(fig, dim)
-        touched = []
         for ds, f in cols:
             raw = ds.data.get(f + _RAW)
             if raw is None:
@@ -107,10 +92,8 @@ def sync_bilog_data(fig, spec) -> None:
                 raw = cur.astype(float)
                 ds.data[f + _RAW] = raw
             ds.data[f] = raw if c is None else bilog(raw, c)
-            touched.append(f)
             if c is None:
                 del ds.data[f + _RAW]
-        _retarget_hover(fig, touched, to_raw=c is not None)
 
         if c is None and BILOG_TAG in axis.tags:  # we decorated it earlier: undo
             axis.tags = [t for t in axis.tags if t != BILOG_TAG]

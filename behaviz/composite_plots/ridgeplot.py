@@ -148,7 +148,8 @@ def plot_ridge(
         else:
             raise ValueError(f"{normalize} is an invalid value for normalization, try 'all', 'each' or 'none'")
 
-        _, ax = plot_line(x_plot, y_plot, spec=spec, ax=ax, **style["line"])
+        # drawn y is offset (and maybe normalised); tooltips show the data
+        _, ax = plot_line(x_plot, y_plot, spec=spec, ax=ax, _hover_values={"y": yi}, **style["line"])
         _, ax = plot_fill_between(x_plot, y_plot, base_yi, spec=spec, ax=ax, **style["fill"])
 
     return ax

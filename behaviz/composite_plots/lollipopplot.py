@@ -71,6 +71,6 @@ def plot_lollipop(
     stem_x = np.column_stack([x, x, gap]).ravel()
     stem_y = np.column_stack([bottom, top, gap]).ravel()
     _, ax = plot_line(stem_x, stem_y, ax=ax, spec=spec, **style["stem"])
-    _, ax = plot_scatter(x, top, ax=ax, spec=spec, **style["head"])
+    _, ax = plot_scatter(x, top, ax=ax, spec=spec, _hover_values={"y": y}, **style["head"])
 
     return ax

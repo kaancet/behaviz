@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
 
 import numpy as np
 
@@ -37,41 +36,37 @@ class _HoverState:
         self.annot.set_visible(False)
         self.cid = self.fig.canvas.mpl_connect("motion_notify_event", self._on_move)
 
-    def add_series(self, x, y, xlabel: str, ylabel: str, fmt: str | None = None) -> None:
-        x = np.asarray(x, dtype=float).ravel()
-        y = np.asarray(y, dtype=float).ravel()
-        self.series.append(
-            dict(
-                x=x,
-                y=y,
-                xlabel=xlabel,
-                ylabel=ylabel,
-                fmt=fmt or "{xl} = {x:.3g}\n{yl} = {y:.3g}",
-            )
-        )
+    def add_series(self, x, y, texts: list[str]) -> None:
+        # Units (dates, …) to axis floats; non-finite points can never be the nearest one.
+        x = np.asarray(self.ax.xaxis.convert_units(np.asarray(x)), dtype=float).ravel()
+        y = np.asarray(self.ax.yaxis.convert_units(np.asarray(y)), dtype=float).ravel()
+        x, y = np.broadcast_arrays(x, y)
+        ok = np.isfinite(x) & np.isfinite(y)
+        self.series.append(dict(x=x[ok], y=y[ok], text=[t for t, k in zip(texts, ok) if k]))
 
     def _on_move(self, event) -> None:
         if event.inaxes is not self.ax or event.x is None:
             self._hide()
             return
 
-        best = None  # (dist2, x_value, y_value, series)
+        best = None  # (dist2, x_value, y_value, series, index)
         for s in self.series:
             if not len(s["x"]):
                 continue
             pts = self.ax.transData.transform(np.column_stack([s["x"], s["y"]]))
             d2 = (pts[:, 0] - event.x) ** 2 + (pts[:, 1] - event.y) ** 2
+            d2 = np.where(np.isfinite(d2), d2, np.inf)  # e.g. y <= 0 on a log axis
             i = int(np.argmin(d2))
             if best is None or d2[i] < best[0]:
-                best = (d2[i], s["x"][i], s["y"][i], s)
+                best = (d2[i], s["x"][i], s["y"][i], s, i)
 
         if best is None or best[0] > self.radius**2:
             self._hide()
             return
 
-        _, xv, yv, s = best
+        _, xv, yv, s, i = best
         self.annot.xy = (xv, yv)
-        self.annot.set_text(s["fmt"].format(xl=s["xlabel"], yl=s["ylabel"], x=xv, y=yv))
+        self.annot.set_text(s["text"][i])
         self.annot.set_visible(True)
         self.fig.canvas.draw_idle()
 
@@ -92,15 +87,12 @@ class MatplotlibHoverEngine(HoverEngine):
     it simply has nothing to listen to.
     """
 
-    def attach(self, ax, result: Any, x, y, opts: dict | None = None) -> None:
-        opts = opts or {}
-        labels = opts.get("labels") or ("x", "y")
-        xlabel, ylabel = labels[0], labels[1]
-
+    def attach(self, ax, candidates: list, texts: list[list[str]], labels) -> None:
         state = getattr(ax, "_behaviz_hover", None)
         if state is None:
             state = _HoverState(ax)
             # Stash on the axes so subsequent series share one annotation/callback.
             ax._behaviz_hover = state
-
-        state.add_series(x, y, xlabel, ylabel, fmt=opts.get("format"))
+        for c, t in zip(candidates, texts):
+            x, y = c.anchor if c.anchor is not None else (c.x, c.y)
+            state.add_series(x, y, t)

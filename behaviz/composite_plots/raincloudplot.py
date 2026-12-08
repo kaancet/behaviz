@@ -78,7 +78,8 @@ def plot_raincloud(
     for xi, yi in zip(x, ys):
         mnp = vm.jitter(xi, yi, kind="beeswarm", axis="x", bin_width=bin_width, side=rain_side, width=width)
 
-        _, ax = plot_scatter(mnp.x, mnp.y, ax=ax, spec=spec, **style["scatter"])
+        # tooltips name the cloud, not the beeswarm offset
+        _, ax = plot_scatter(mnp.x, mnp.y, ax=ax, spec=spec, _hover_values={"x": np.full(len(mnp.x), xi)}, **style["scatter"])
 
     return ax
 

@@ -28,7 +28,7 @@ from bokeh.models import (
 from behaviz.backends.renderer import Renderer
 from behaviz.backends.bokeh.overrider import BokehOverrider, _to_bokeh_dash
 from behaviz.backends.bokeh.hover_engine import BokehHoverEngine
-from behaviz.backends.hover import pop_hover_kwargs, extract_xy, HOVERABLE
+from behaviz.backends.hover import cell_centres, pop_hover_kwargs, register as register_hover
 from behaviz.spec.plot_spec import PlotSpec
 from behaviz.spec.figure_spec import LegendPosition
 from behaviz.core.plot_registry import get_plot
@@ -184,22 +184,16 @@ class BokehRenderer(Renderer):
 
     def __init__(self):
         self._ovr = BokehOverrider()
-        self._hover = BokehHoverEngine()
+        self.hover_engine = BokehHoverEngine()
 
     def _call(self, fig, method: str, *args, **kwargs):
         """Route kwargs, call fig.<method>, apply post-hoc glyph property update."""
-        # Opt-in hover keys are stripped before routing so they never reach Bokeh.
-        hover_opts = pop_hover_kwargs(kwargs)
+        pop_hover_kwargs(kwargs)  # hover is handled by the plot methods; never reaches Bokeh
 
         native_method = get_plot(method, "bokeh")
         call_kw, post_kw = self._ovr.route(method, kwargs)
         result = getattr(fig, native_method)(*args, **call_kw)
         self._ovr.apply_post(result, post_kw)
-
-        if hover_opts is not None and method in HOVERABLE:
-            x, y = extract_xy(args, kwargs)
-            if x is not None and y is not None:
-                self._hover.attach(fig, result, x, y, hover_opts)
         return result
 
     def make_figure(self, spec: PlotSpec) -> tuple[Any, Any]:
@@ -718,7 +712,7 @@ class BokehRenderer(Renderer):
         markeredgewidth = kwargs.pop("markeredgewidth", None)
         markerfacecolor = kwargs.pop("markerfacecolor", None)
 
-        self._call(ax, "line", x, y, **kwargs)
+        register_hover("line", ax, self._call(ax, "line", x, y, **kwargs), x, y)
 
         if marker not in (None, "none", "None", ""):
             mk = {k: v for k, v in kwargs.items() if k in ("color", "alpha")}
@@ -736,7 +730,7 @@ class BokehRenderer(Renderer):
             self._call(ax, "scatter", x, y, **mk)
 
     def scatter(self, ax, x, y, **kwargs):
-        self._call(ax, "scatter", x, y, **kwargs)
+        register_hover("scatter", ax, self._call(ax, "scatter", x, y, **kwargs), x, y)
 
     def errorbar(self, ax, x, y, xerr=None, yerr=None, **kwargs) -> None:
         """
@@ -795,13 +789,15 @@ class BokehRenderer(Renderer):
         markeredgewidth = kwargs.pop("markeredgewidth", None)
         kwargs.pop("dodge", None)  # a manipulation, not a glyph property
 
+        # Every part with one row per point carries the tooltip (caps have 2 rows per point).
+        parts = []
         # Connecting line through the data points (matplotlib draws one by
         # default; linewidth=0 hides it)
         if linewidth is None or linewidth > 0:
             line_kw = dict(kwargs)
             if linewidth is not None:
                 line_kw["line_width"] = linewidth
-            self._call(ax, "line", x, y, **line_kw)
+            parts.append(self._call(ax, "line", x, y, **line_kw))
 
         # Vertical error lines
         err_kw = dict(kwargs)
@@ -809,8 +805,8 @@ class BokehRenderer(Renderer):
             err_kw["color"] = ecolor
         if elinewidth is not None:
             err_kw["line_width"] = elinewidth
-        self._call(ax, "errorbar", x0=x, y0=y_lower, x1=x, y1=y_upper, **err_kw)
-        self._call(ax, "errorbar", x0=x_lower, y0=y, x1=x_upper, y1=y, **err_kw)
+        parts.append(self._call(ax, "errorbar", x0=x, y0=y_lower, x1=x, y1=y_upper, **err_kw))
+        parts.append(self._call(ax, "errorbar", x0=x_lower, y0=y, x1=x_upper, y1=y, **err_kw))
 
         # Centre markers (bokeh has no errorbar centre glyph; draw explicitly).
         if marker not in (None, "none", "None", ""):
@@ -824,7 +820,8 @@ class BokehRenderer(Renderer):
                 mk["line_color"] = markeredgecolor
             if markeredgewidth is not None:
                 mk["line_width"] = markeredgewidth
-            self._call(ax, "scatter", x, y, **mk)
+            parts.append(self._call(ax, "scatter", x, y, **mk))
+        register_hover("errorbar", ax, parts, x, y, xerr=xerr, yerr=yerr)
 
         if capsize:
             cap_kw = dict(err_kw)
@@ -845,13 +842,15 @@ class BokehRenderer(Renderer):
         # behaviz bar semantics follow matplotlib: y is the bar *height*
         # measured from `bottom`, but bokeh's vbar wants absolute top/bottom.
         bottom = np.zeros_like(y, dtype=float) if bottom is None else np.broadcast_to(bottom, np.shape(y))
-        self._call(ax, "bar", x=x, top=np.asarray(y) + bottom, bottom=bottom, width=width, **kwargs)
+        r = self._call(ax, "bar", x=x, top=np.asarray(y) + bottom, bottom=bottom, width=width, **kwargs)
+        register_hover("bar", ax, r, x, y)
 
     def hbar(self, ax, y, x, height, left=None, **kwargs):
         # behaviz bar semantics follow matplotlib: y is the bar *height*
         # measured from `left`, but bokeh's vbar wants absolute top/left.
         left = np.zeros_like(y, dtype=float) if left is None else np.broadcast_to(left, np.shape(y))
-        self._call(ax, "hbar", y=y, right=np.asarray(x) + left, left=left, height=height, **kwargs)
+        r = self._call(ax, "hbar", y=y, right=np.asarray(x) + left, left=left, height=height, **kwargs)
+        register_hover("hbar", ax, r, x, y)
 
     def step(self, ax, x, y, where="pre", **kwargs) -> None:
         """
@@ -870,7 +869,7 @@ class BokehRenderer(Renderer):
 
         _where_map = {"pre": "before", "post": "after", "mid": "center"}
         kwargs["mode"] = _where_map.get(where, "before")
-        self._call(ax, "step", x=x, y=y, **kwargs)
+        register_hover("step", ax, self._call(ax, "step", x=x, y=y, **kwargs), x, y)
 
         if marker not in (None, "none", "None", ""):
             mk = {k: v for k, v in kwargs.items() if k in ("color", "alpha")}
@@ -971,6 +970,7 @@ class BokehRenderer(Renderer):
         call_kw, post_kw = self._ovr.route("image", kwargs)
         renderer = ax.image(image=[img], x=x0, y=y0, dw=x1 - x0, dh=y1 - y0, color_mapper=mapper, **call_kw)
         self._ovr.apply_post(renderer, post_kw)
+        register_hover("image", ax, renderer)
         # Tag backwards dims so apply_axis_spec inverts relative to the image (as imshow does).
         for dim, backwards in (("x", left > right), ("y", bottom > top)):
             if backwards:
@@ -1041,6 +1041,7 @@ class BokehRenderer(Renderer):
                     text_align="center",
                     text_baseline="middle",
                 )
+        register_hover("pie", ax, renderers, sizes=sizes, labels=labels)
         ax.match_aspect = True
         ax.axis.visible = False
         ax.grid.visible = False
@@ -1068,7 +1069,7 @@ class BokehRenderer(Renderer):
 
         low, high = counts.min(), counts.max()
         mapper = linear_cmap("c", self._mpl_cmap_to_palette(cmap), low, high if high > low else low + 1)
-        return ax.hex_tile(
+        tiles = ax.hex_tile(
             "q",
             "r",
             size=size,
@@ -1077,6 +1078,8 @@ class BokehRenderer(Renderer):
             fill_color=mapper,
             line_color=None,
         )
+        register_hover("hexbin", ax, tiles, *cell_centres(cx, cy, width, height), count=counts)
+        return tiles
 
     def contour(self, ax, x, y, z, levels=10, filled=False, cmap="viridis", **kwargs):
         """Contour lines/bands via bokeh's ``contour``. matplotlib picks the levels

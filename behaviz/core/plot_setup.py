@@ -1,13 +1,15 @@
 import functools
+import warnings
 from dataclasses import replace
 from typing import Optional, Callable, Sequence
 
 from ..backends.renderer_manager import get_renderer
 from ..backends.renderer import BehavizAxes
+from ..backends import hover
 from ..spec.plot_spec import PlotSpec
 from .data_source import resolve
 from .channels import Channel, coerce_channel, check_lengths
-from .context import get_active_canvas, set_axes_spec, get_axes_categories, set_axes_categories
+from .context import get_active_canvas, set_axes_spec, get_axes_spec, get_axes_categories, set_axes_categories
 from .grouping import pop_grouping, needs_grouping, build_series
 from .errors import data_error, describe
 
@@ -53,7 +55,27 @@ def plot_function(
     def decorator(fn: Callable) -> Callable:
         @functools.wraps(fn)
         def wrapper(*args, ax: Optional[BehavizAxes] = None, spec: Optional[PlotSpec] = None, **kwargs):
+            # Hover keys are popped at every level. Only the outermost call opens a
+            # session; composite parts and group/hue series register into it.
+            opts = hover.pop_hover_kwargs(kwargs)
+            values = kwargs.pop(hover.HOVER_VALUES_KW, None)
+            tag = hover.push_tag({"values": values}) if values is not None else None
+            try:
+                if opts is None or hover.session() is not None:
+                    return _draw(*args, ax=ax, spec=spec, **kwargs)
+                token = hover.open_session(opts)
+                try:
+                    out = _draw(*args, ax=ax, spec=spec, **kwargs)
+                    sess = hover.session()
+                finally:
+                    hover.close_session(token)
+                _attach_hover(wrapper.__name__, sess)
+                return out
+            finally:
+                if tag is not None:
+                    hover.pop_tag(tag)
 
+        def _draw(*args, ax: Optional[BehavizAxes] = None, spec: Optional[PlotSpec] = None, **kwargs):
             spec_provided = spec is not None
             spec = spec or default_spec
             func_name = wrapper.__name__  # factory plots overwrite the wrapper name
@@ -112,7 +134,11 @@ def plot_function(
 
             if needs_grouping(gspec):
                 for s in build_series(func_name, channels, args, kwargs, data, gspec, grouping):
-                    fn(*s.args, ax=ax_, spec=spec, **s.kwargs)
+                    tag = hover.push_tag(s.hover)
+                    try:
+                        fn(*s.args, ax=ax_, spec=spec, **s.kwargs)
+                    finally:
+                        hover.pop_tag(tag)
                 _finish(ax_, spec, categories)
                 return fig, ax_
 
@@ -183,6 +209,27 @@ def _check_slots_free(func_name: str, ax, dim: str, n: int) -> None:
                 details={f"{dim} data range": extent},
                 hint="draw onto a separate axes, or pass numeric positions.",
             )
+
+
+def _attach_hover(func_name: str, sess) -> None:
+    """Attach tooltips for what the finished call drew: per axes, the best-priority parts only."""
+    groups = hover.select(sess.candidates)
+    r = get_renderer()
+    if not groups:
+        warnings.warn(
+            f"{func_name}: hover_annotate=True, but nothing in this plot supports hover on the "
+            f"{r.name} backend; no tooltips were added.",
+            stacklevel=3,
+        )
+        return
+    for cs in groups.values():
+        target = cs[0].target
+        labels = sess.opts["labels"]
+        if labels is None:
+            spec = get_axes_spec(target)
+            labels = ((spec.x.label if spec else "") or "x", (spec.y.label if spec else "") or "y")
+        cats = get_axes_categories(target)
+        r.hover_engine.attach(target, cs, [hover.texts(c, labels, cats, sess.opts["format"]) for c in cs], labels)
 
 
 def _finish(ax, spec: PlotSpec, categories: dict) -> None:

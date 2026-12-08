@@ -7,7 +7,7 @@ from behaviz.backends.matplotlib.overrider import MatplotlibOverrider
 from behaviz.backends._legend import dedup_legend as _dedup_legend
 from behaviz.backends.matplotlib.hover_engine import MatplotlibHoverEngine
 from behaviz.backends.matplotlib import bilog_scale  # noqa: F401
-from behaviz.backends.hover import pop_hover_kwargs, extract_xy, HOVERABLE
+from behaviz.backends.hover import cell_centres, pop_hover_kwargs, register as register_hover
 from behaviz.spec.plot_spec import PlotSpec
 from behaviz.spec.figure_spec import LegendPosition
 from behaviz.core.plot_registry import get_plot
@@ -19,22 +19,16 @@ class MatplotlibRenderer(Renderer):
 
     def __init__(self):
         self._ovr = MatplotlibOverrider()
-        self._hover = MatplotlibHoverEngine()
+        self.hover_engine = MatplotlibHoverEngine()
 
     def _call(self, ax, method: str, *args, **kwargs):
         """Route kwargs, call ax.<method>, apply post-hoc artist styling."""
-        # Opt-in hover keys are stripped before routing so they never reach mpl.
-        hover_opts = pop_hover_kwargs(kwargs)
+        pop_hover_kwargs(kwargs)  # hover is handled by the plot methods; never reaches mpl
 
         native_method = get_plot(method, "matplotlib")
         call_kw, post_kw = self._ovr.route(method, kwargs)
         result = getattr(ax, native_method)(*args, **call_kw)
         self._ovr.apply_post(result, post_kw)
-
-        if hover_opts is not None and method in HOVERABLE:
-            x, y = extract_xy(args, kwargs)
-            if x is not None and y is not None:
-                self._hover.attach(ax, result, x, y, hover_opts)
         return result
 
     def make_figure(self, spec: PlotSpec):
@@ -330,22 +324,28 @@ class MatplotlibRenderer(Renderer):
             spec.post_hook(ax, spec)
 
     def line(self, ax, x, y, **kwargs):
-        self._call(ax, "line", x, y, **kwargs)
+        register_hover("line", ax, self._call(ax, "line", x, y, **kwargs), x, y)
 
     def scatter(self, ax, x, y, **kwargs):
-        self._call(ax, "scatter", x, y, **kwargs)
+        register_hover("scatter", ax, self._call(ax, "scatter", x, y, **kwargs), x, y)
 
     def errorbar(self, ax, x, y, xerr=None, yerr=None, **kwargs):
-        self._call(ax, "errorbar", x, y, xerr=xerr, yerr=yerr, **kwargs)
+        r = self._call(ax, "errorbar", x, y, xerr=xerr, yerr=yerr, **kwargs)
+        register_hover("errorbar", ax, r, x, y, xerr=xerr, yerr=yerr)
 
     def bar(self, ax, x, y, width, bottom=None, **kwargs):
-        self._call(ax, "bar", x, y, width=width, bottom=bottom, **kwargs)
+        r = self._call(ax, "bar", x, y, width=width, bottom=bottom, **kwargs)
+        # the tooltip shows the height; it snaps to the bar's drawn top
+        top = np.asarray(y, dtype=float) + (0 if bottom is None else np.asarray(bottom, dtype=float))
+        register_hover("bar", ax, r, x, y, anchor=(x, top))
 
     def hbar(self, ax, y, x, height, left=None, **kwargs):
-        self._call(ax, "hbar", y, x, height=height, left=left, **kwargs)
+        r = self._call(ax, "hbar", y, x, height=height, left=left, **kwargs)
+        right = np.asarray(x, dtype=float) + (0 if left is None else np.asarray(left, dtype=float))
+        register_hover("hbar", ax, r, x, y, anchor=(right, y))
 
     def step(self, ax, x, y, where="pre", **kwargs):
-        self._call(ax, "step", x, y, where=where, **kwargs)
+        register_hover("step", ax, self._call(ax, "step", x, y, where=where, **kwargs), x, y)
 
     def violin(self, ax, ys, positions, **kwargs):
         return self._call(ax, "violin", ys, positions=positions, **kwargs)
@@ -392,7 +392,11 @@ class MatplotlibRenderer(Renderer):
         return self._call(ax, "pie", sizes, labels=labels, colors=colors, autopct=autopct, **kwargs)
 
     def hexbin(self, ax, x, y, gridsize=30, cmap="viridis", **kwargs):
-        return self._call(ax, "hexbin", x, y, gridsize=gridsize, cmap=cmap, **kwargs)
+        r = self._call(ax, "hexbin", x, y, gridsize=gridsize, cmap=cmap, **kwargs)
+        cx, cy = np.asarray(r.get_offsets(), dtype=float).T  # cell centres, as drawn
+        w, h = np.ptp(r.get_paths()[0].vertices, axis=0)
+        register_hover("hexbin", ax, r, *cell_centres(cx, cy, w, h), count=np.asarray(r.get_array()))
+        return r
 
     def contour(self, ax, x, y, z, levels=10, filled=False, cmap="viridis", **kwargs):
         label = kwargs.pop("label", kwargs.pop("legend_label", None))

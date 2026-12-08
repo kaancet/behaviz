@@ -14,7 +14,7 @@ operates on clean arrays. It slices the row-aligned channels per series, injects
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Sequence
 
 import numpy as np
@@ -58,6 +58,7 @@ class GroupSpec:
 class Series:
     args: tuple
     kwargs: dict
+    hover: dict = field(default_factory=dict)  # hue/group names and undodged positions, for tooltips
 
 
 def pop_grouping(kwargs: dict) -> GroupSpec | None:
@@ -266,6 +267,11 @@ def build_series(
 
             s_args = list(base_args)
             s_kwargs = dict(kwargs)
+            s_hover = {}
+            if gcat is not None:
+                s_hover["group"] = (gspec.group if isinstance(gspec.group, str) else "group", gcat)
+            if hcat is not None:
+                s_hover["hue"] = (gspec.hue if isinstance(gspec.hue, str) else "hue", hcat)
             for ch in channels:
                 where = loc.get(ch.name)
                 if where is None:
@@ -285,6 +291,7 @@ def build_series(
             if mode == "dodge":
                 level = level_of[hcat if hue_vals is not None else gcat]
                 pos = _get(loc, s_args, s_kwargs, pos_ch)
+                s_hover["pos"] = {pos_ch: pos}  # tooltips name the category, not the dodged offset
                 val = _get(loc, s_args, s_kwargs, val_ch)
                 total_width = gspec.dodge_width if gspec.dodge_width is not None else _DODGE_TOTAL_WIDTH
                 placement = strategy.place(level, n_levels, pos, val, total_width=total_width, state=dodge_state)
@@ -294,6 +301,6 @@ def build_series(
                 if placement.bottom is not None and _has_channel(channels, base_ch):
                     _set_named(loc, s_args, s_kwargs, base_ch, placement.bottom)
 
-            series.append(Series(args=tuple(s_args), kwargs=s_kwargs))
+            series.append(Series(args=tuple(s_args), kwargs=s_kwargs, hover=s_hover))
 
     return series

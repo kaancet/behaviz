@@ -140,18 +140,18 @@ class TestAxis:
 
 
 class TestHover:
-    def test_tooltips_use_raw_and_revert(self):
-        spec = _spec()
-        r = BokehRenderer()
-        fig, _ = r.make_figure(spec)
-        r.scatter(fig, X, X, hover_annotate=True)
-        tip = lambda: next(t for t in fig.tools if isinstance(t, HoverTool)).tooltips
-        r.apply_axis_spec(fig, spec)
-        assert ("x", "@{x__raw}{0.00}") in tip() and ("y", "@{y}{0.00}") in tip()
-        r.apply_axis_spec(fig, spec)  # idempotent
-        assert ("x", "@{x__raw}{0.00}") in tip()
-        r.apply_axis_spec(fig, _spec("linear"))
-        assert ("x", "@{x}{0.00}") in tip()
+    def test_tooltips_show_raw_values(self):
+        """Glyph x is bilog-transformed; the tooltip text keeps the data, also after switching back."""
+        bv.set_renderer("bokeh")
+        try:
+            _, fig = bv.plot_scatter(X, X, spec=_spec(), hover_annotate=True)
+            ds = next(t for t in fig.tools if isinstance(t, HoverTool)).renderers[0].data_source
+            want = ["x: %s\ny: %s" % (int(v), int(v)) for v in X]
+            assert np.allclose(ds.data["x"], bilog(X, BILOG_C)) and list(ds.data["_hv_text"]) == want
+            bv.set_xaxis(fig, "linear")
+            assert np.array_equal(ds.data["x"], X) and list(ds.data["_hv_text"]) == want
+        finally:
+            bv.set_renderer("matplotlib")
 
 
 class TestEndToEnd:
